@@ -1,27 +1,37 @@
-# FoxAI OS Rolling Release KDE Live ISO Kickstand
+# FoxAI OS Rolling Release KDE Live ISO Kickstart
 # Fedora tabanlı rolling release, SELinux enforcing, gizlilik odaklı
 # RPM/dnf paket yöneticisi
 
 lang en_US.UTF-8
 keyboard us
 timezone UTC
-auth --enableshadow --passalgo=sha512
-selinux --enforcing
 rootpw --lock
 firewall --service=ssh
 bootloader --location=mbr --append="console=tty0 quiet splash rhgb"
-clearpart --all --initlabel
-autopart
+clearpart --all --initlabel --drives=vda
+part / --size=20480 --grow --ondisk=vda
+
+url --url="https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/"
+network --bootproto=dhcp --activate
 
 %packages
 @^kde-plasma-desktop
 @core
+dracut-live
 grub2-pc-modules
 policycoreutils
-%exclude i686-glibc
-%exclude i686-libgcc
-%exclude i686-libstdc++
-%exclude i686-zlib
+# i686 exclude'leri tek tek (wildcard yok)
+-i686-libstdc++
+-i686-glibc
+-i686-nss-softokn-freebl
+-i686-nspr
+-i686-libgcc
+-i686-zlib
+-i686-sqlite
+-i686-bzip2-libs
+# foxai-release / foxai-release-identity geçici olarak yorum satırı
+# foxai-release
+# foxai-release-identity
 %end
 
 %post
@@ -33,7 +43,6 @@ cat > /etc/sddm.conf.d/autologin.conf <<'EOF'
 User=liveuser
 Session=plasma
 EOF
-systemctl disable sddm 2>/dev/null || true
 # FoxGuard hardening script (embedded in ISO)
 cat > /usr/local/bin/foxguard-hardening.sh <<'FOXEOF'
 #!/usr/bin/env bash
@@ -73,4 +82,9 @@ sysctl --system >/dev/null 2>&1 || true
 echo "FoxGuard hardening applied."
 FOXEOF
 chmod +x /usr/local/bin/foxguard-hardening.sh
+
+# sddm devre dışı (plasmalogin alias çakışması)
+systemctl disable sddm 2>/dev/null || true
 %end
+
+shutdown
