@@ -53,7 +53,7 @@ rm -f grub.cfg; xorriso -osirrox on -indev step.iso -extract /EFI/BOOT/grub.cfg 
 grep -q 'inst.ks=.*foxai-os.ks' grub.cfg && ! grep -q 'Fedora-E-dvd' grub.cfg
 chmod u+w grub.cfg; mcopy -o -i efi.img grub.cfg ::/EFI/BOOT/grub.cfg
 xorriso -indev step.iso -outdev "$OUT" -map product.img /images/product.img -boot_image any replay \
-    -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B efi.img 2>&1 | grep -iE 'failure|sorry' || true
+    -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B efi.img 2>&1 | LC_ALL=C grep -iE 'failure|sorry' || true
 [ -s "$OUT" ]; rm -f step.iso
 implantisomd5 "$OUT" > /dev/null
 sha256sum "$(basename "$OUT")" > "$OUT.sha256"
