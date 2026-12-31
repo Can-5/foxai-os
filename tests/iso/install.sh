@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Installs FoxAI OS from the ISO on an empty virtual disk, starts it and checks
+# identity, disk layout, updating and idle memory.
+#   install.sh install | check
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; VM="$HERE/../vm/vm.sh"
+WORK="$HOME/.cache/foxai-os-iso"
+export FOXAI_VM_DIR="$WORK/vm" FOXAI_VM_PORT=2370 FOXAI_VM_MB="${FOXAI_VM_MB:-3072}"
+mkdir -p "$FOXAI_VM_DIR"; D="$FOXAI_VM_DIR"; FAILED=0
+in_vm() { "$VM" ssh "$@"; }
+is() { if [ "$2" = "$3" ]; then echo "  PASS: $1"; else echo "  FAIL: $1 (beklenen '$2', gelen '$3')"; FAILED=1; fi; }
+
+case "${1:-}" in
+install)
+    "$HERE/packages.sh" || exit 1
+    sed "s|@KEY@|$(cat "$HOME/.cache/foxai-os-vm/key.pub")|" "$HERE/unattended.ks" > "$WORK/test.ks"
+    "$HERE/../../iso/build.sh" "$WORK/test.ks" > "$WORK/build.log" 2>&1 || { tail "$WORK/build.log"; exit 1; }
+    rm -f "$D/disk.qcow2"; qemu-img create -q -f qcow2 "$D/disk.qcow2" 40G
+    cp /usr/share/edk2/ovmf/OVMF_VARS.fd "$D/vars.fd"
+    # The installer switches itself off at the end.
+    timeout 9000 qemu-system-x86_64 -name foxai-install -machine q35,accel=kvm -cpu host -smp 6 -m "$FOXAI_VM_MB" \
+        -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/ovmf/OVMF_CODE.fd \
+        -drive if=pflash,format=raw,file="$D/vars.fd" \
+        -drive if=virtio,file="$D/disk.qcow2",cache=unsafe,discard=unmap \
+        -drive if=none,id=usb,format=raw,readonly=on,file="$WORK/FoxAI-OS-45-netinst-x86_64-test.iso" \
+        -device qemu-xhci -device usb-storage,drive=usb,bootindex=1 \
+        -nic user,model=virtio-net-pci -device virtio-rng-pci -device virtio-vga -display none \
+        -serial file:"$D/serial.log" -monitor unix:"$D/monitor",server,nowait || { echo "kurulum bitmedi"; exit 1; }
+    qemu-img info "$D/disk.qcow2" | grep 'disk size'
+    cp --reflink=auto "$D/disk.qcow2" "$WORK/installed.qcow2"; cp "$D/vars.fd" "$WORK/installed.fd"
+    ;;
+check)
+    trap '"$VM" kill' EXIT
+    "$VM" start; "$VM" wait 180 || exit 1
+    is "kimlik" "FoxAI OS 45" "$(in_vm '. /etc/os-release; echo $PRETTY_NAME')"
+    is "SELinux" Enforcing "$(in_vm getenforce)"
+    is "/var kendi alt biriminde" 1 "$(in_vm 'findmnt -no FSROOT --mountpoint /var | grep -c var')"
+    is "güncelleme bu diskte destekleniyor" null "$(in_vm 'foxai-update durum --json' | jq -c .unsupported)"
+    is "güncel paketlerle kuruldu" 7.3 "$(in_vm uname -r | cut -d. -f1,2)"
+    is "arka planda posta sunucusu ve PackageKit yok" 0 "$(in_vm 'rpm -qa akonadi-server mariadb-server PackageKit | wc -l')"
+    is "ilk kurulum sihirbazı atlandı" 0 "$(in_vm 'test -e /etc/plasma-setup-done; echo $?')"
+    is "Fedora logoları yok" 0 "$(in_vm 'rpm -q fedora-logos >/dev/null && echo 1 || echo 0')"
+    is "Discover sistem paketlerine dokunmuyor" 0 "$(in_vm 'rpm -qa plasma-discover-packagekit plasma-discover-offline-updates | wc -l')"
+    is "başarısız servis" 0 "$(in_vm 'systemctl --failed --no-legend | wc -l')"
+    sleep 60
+    in_vm 'free -m | sed -n 2p; ps -eo rss,comm --sort=-rss | head -15; systemctl --failed --no-legend; systemd-analyze | head -1'
+    [ "$FAILED" = 0 ] && echo "== kurulum: GEÇTİ" || echo "== kurulum: KALDI"; exit "$FAILED" ;;
+*) sed -n 2,4p "$0"; exit 2 ;;
+esac

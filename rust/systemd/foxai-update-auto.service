@@ -1,0 +1,15 @@
+[Unit]
+Description=FoxAI OS: look for updates
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/foxai-update otomatik
+# Started unasked, so it only gets what nobody else wants, also when a game
+# starts in the middle of it.
+CPUWeight=idle
+IOWeight=1
+CPUQuota=200%
+MemoryHigh=1500M
+Nice=10

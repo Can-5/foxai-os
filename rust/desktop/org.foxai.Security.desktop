@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FoxAI Security
+Comment=Firewall, Secure Boot and open ports
+Comment[tr]=Güvenlik duvarı, Secure Boot ve ağa açık programlar
+Exec=foxai-security
+Icon=org.foxai.Security
+Categories=Settings;Security;
+Keywords=security;firewall;port;güvenlik;duvar;şifreleme;
+StartupWMClass=org.foxai.Security

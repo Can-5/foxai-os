@@ -1,0 +1,9 @@
+[Main]
+Product=FoxAI OS
+Version=45
+BugURL=https://github.com/Can-5/foxai-os/issues
+IsFinal=True
+UUID=45.x86_64
+Variant=Everything
+[Compose]
+Lorax=45

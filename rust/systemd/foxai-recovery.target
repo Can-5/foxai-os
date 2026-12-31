@@ -1,0 +1,6 @@
+[Unit]
+Description=FoxAI OS recovery
+Requires=sysinit.target foxai-recovery.service
+After=sysinit.target
+Conflicts=rescue.target
+AllowIsolate=yes

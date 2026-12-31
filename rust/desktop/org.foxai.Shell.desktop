@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=FoxAI Shell
+Comment=Dock and application launcher
+Comment[tr]=Dock ve uygulama başlatıcı
+Exec=foxai-shell
+Icon=foxai-logo
+Categories=System;
+Keywords=dock;launcher;
+NoDisplay=true
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management

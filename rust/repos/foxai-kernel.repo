@@ -1,0 +1,18 @@
+# Extra kernel sources. Both stay off; foxai-update turns one on for a single
+# transaction when its channel is chosen. They can only deliver kernels.
+
+[foxai-kernel-mainline]
+name=FoxAI OS kernel: mainline (Fedora Rawhide)
+metalink=https://mirrors.fedoraproject.org/metalink?repo=rawhide&arch=$basearch
+includepkgs=kernel,kernel-core,kernel-modules*,kernel-devel*
+enabled=0
+gpgcheck=1
+gpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-rawhide-$basearch
+
+[foxai-kernel-lts]
+name=FoxAI OS kernel: LTS (COPR kwizart, third party)
+baseurl=https://download.copr.fedorainfracloud.org/results/kwizart/kernel-longterm-6.18/fedora-$releasever-$basearch/
+includepkgs=kernel-longterm*
+enabled=0
+gpgcheck=1
+gpgkey=https://download.copr.fedorainfracloud.org/results/kwizart/kernel-longterm-6.18/pubkey.gpg

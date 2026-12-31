@@ -1,0 +1,10 @@
+[Unit]
+Description=FoxAI OS: tell update news once
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/foxai-update bildir
+
+[Install]
+WantedBy=graphical-session.target

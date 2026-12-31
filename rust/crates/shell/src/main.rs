@@ -1,0 +1,736 @@
+//! FoxAI Shell: a dock and an application launcher beside KDE Plasma. One
+//! process, drawn without the graphics card, and asleep until something
+//! happens.
+
+mod apps;
+mod bus;
+mod launch;
+mod paint;
+mod view;
+mod windows;
+
+use std::collections::VecDeque;
+use std::fs;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use foxai_update_core::state::{State, Status};
+use smithay_client_toolkit::activation::{ActivationHandler, ActivationState, RequestData};
+use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, Region};
+use smithay_client_toolkit::output::{OutputHandler, OutputState};
+use smithay_client_toolkit::reexports::calloop::timer::{TimeoutAction, Timer};
+use smithay_client_toolkit::reexports::calloop::{EventLoop, LoopHandle, channel};
+use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
+use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
+use smithay_client_toolkit::reexports::client::protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface};
+use smithay_client_toolkit::reexports::client::{Connection, QueueHandle};
+use smithay_client_toolkit::reexports::protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1};
+use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
+use smithay_client_toolkit::seat::keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers, RawModifiers};
+use smithay_client_toolkit::seat::pointer::cursor_shape::CursorShapeManager;
+use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, PointerHandler};
+use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
+use smithay_client_toolkit::shell::WaylandSurface;
+use smithay_client_toolkit::shell::wlr_layer::{
+    Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure,
+};
+use smithay_client_toolkit::shm::{Shm, ShmHandler, slot::SlotPool};
+use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
+
+use apps::App;
+use paint::{Canvas, Fonts, Icons};
+use view::{Choice, Dock, Grid, Item, Menu};
+
+const UPDATE_STATE: &str = "/var/lib/foxai-update/state.json";
+/// Shown until the user changes the dock.
+const FIRST_PINS: [&str; 7] = [
+    "org.mozilla.firefox", "org.kde.dolphin", "org.kde.konsole", "io.github.can5.foxcenter", "org.foxai.Hello",
+    "org.foxai.Driver", "org.foxai.Security",
+];
+
+/// One surface on the screen and its picture memory.
+struct Panel {
+    layer: LayerSurface,
+    pool: SlotPool,
+    size: (u32, u32),
+    scale: u32,
+    /// The compositor has said that it may be drawn.
+    ready: bool,
+    stale: bool,
+}
+
+pub struct Shell {
+    registry: RegistryState,
+    seats: SeatState,
+    outputs: OutputState,
+    compositor: CompositorState,
+    layers: LayerShell,
+    shm: Shm,
+    activation: Option<ActivationState>,
+    cursors: Option<CursorShapeManager>,
+    qh: QueueHandle<Shell>,
+    loop_handle: LoopHandle<'static, Shell>,
+    exit: bool,
+
+    dock_panel: Panel,
+    launcher_panel: Option<Panel>,
+    menu_panel: Option<Panel>,
+    dock: Dock,
+    grid: Grid,
+    menu: Menu,
+
+    windows: Vec<windows::Window>,
+    apps: Vec<App>,
+    folders: Vec<PathBuf>,
+    pins: Vec<String>,
+    icons: Icons,
+    fonts: Fonts,
+    dark: bool,
+    update_waiting: bool,
+    update_seen: Option<std::time::SystemTime>,
+
+    keyboard: Option<wl_keyboard::WlKeyboard>,
+    pointer: Option<(wl_pointer::WlPointer, Option<WpCursorShapeDeviceV1>)>,
+    seat: Option<wl_seat::WlSeat>,
+    serial: u32,
+    control: bool,
+    /// Programs that wait for leave to come to the front.
+    starting: VecDeque<App>,
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    let result = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => run(),
+        ["ac" | "aç"] => bus::toggle().context("FoxAI Shell çalışmıyor"),
+        ["--version"] => {
+            println!("foxai-shell {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        _ => {
+            println!("Kullanım: foxai-shell [ac]\n\nac  Uygulama başlatıcıyı açar ya da kapatır");
+            return ExitCode::from(2);
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("Hata: {e:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<()> {
+    let conn = Connection::connect_to_env().context("Wayland oturumu bulunamadı")?;
+    let (globals, queue) = registry_queue_init::<Shell>(&conn)?;
+    let qh = queue.handle();
+    let mut events: EventLoop<'static, Shell> = EventLoop::try_new()?;
+    let handle = events.handle();
+    WaylandSource::new(conn, queue).insert(handle.clone()).map_err(|e| anyhow::anyhow!("{e}"))?;
+
+    let (tell, told) = channel::channel();
+    let _name = bus::serve(tell.clone()).context("FoxAI Shell zaten çalışıyor olabilir")?;
+    bus::follow_desktop(tell);
+    handle
+        .insert_source(told, |event, (), shell| {
+            if let channel::Event::Msg(call) = event {
+                match call {
+                    bus::Call::Toggle => shell.toggle_launcher(),
+                    bus::Call::Dark(dark) => shell.set_dark(dark),
+                }
+            }
+        })
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    handle
+        .insert_source(Timer::immediate(), |_, (), shell| {
+            shell.look_for_update();
+            TimeoutAction::ToDuration(Duration::from_secs(60))
+        })
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+
+    let compositor = CompositorState::bind(&globals, &qh)?;
+    let layers = LayerShell::bind(&globals, &qh).context("Bu masaüstü panel yerleştirmeyi desteklemiyor")?;
+    let shm = Shm::bind(&globals, &qh)?;
+    let folders = apps::data_folders();
+    let dock_panel = Panel::new(&compositor, &layers, &shm, &qh, Layer::Top, "dock", (360, view::DOCK_HEIGHT))?;
+    dock_panel.layer.set_anchor(Anchor::BOTTOM);
+    dock_panel.layer.set_exclusive_zone(view::DOCK_ZONE);
+    dock_panel.layer.commit();
+    let mut shell = Shell {
+        registry: RegistryState::new(&globals),
+        seats: SeatState::new(&globals, &qh),
+        outputs: OutputState::new(&globals, &qh),
+        compositor,
+        layers,
+        shm,
+        activation: ActivationState::bind(&globals, &qh).ok(),
+        cursors: CursorShapeManager::bind(&globals, &qh).ok(),
+        loop_handle: handle,
+        exit: false,
+        dock_panel,
+        launcher_panel: None,
+        menu_panel: None,
+        dock: Dock::default(),
+        grid: Grid::default(),
+        menu: Menu::default(),
+        windows: Vec::new(),
+        apps: apps::read_all(&folders),
+        pins: read_pins(),
+        icons: Icons::new(&folders, true),
+        folders,
+        fonts: Fonts::load()?,
+        dark: true,
+        update_waiting: false,
+        update_seen: None,
+        keyboard: None,
+        pointer: None,
+        seat: None,
+        serial: 0,
+        control: false,
+        starting: VecDeque::new(),
+        qh: qh.clone(),
+    };
+    if windows::bind(&globals, &qh).is_none() {
+        eprintln!("KWin pencere listesini vermedi, dock yalnızca başlatıcı olarak çalışıyor");
+    }
+    shell.windows_changed();
+    while !shell.exit {
+        events.dispatch(None, &mut shell)?;
+        shell.draw_all()?;
+    }
+    anyhow::bail!("Masaüstü bağlantıyı kapattı")
+}
+
+impl Panel {
+    fn new(
+        compositor: &CompositorState,
+        layers: &LayerShell,
+        shm: &Shm,
+        qh: &QueueHandle<Shell>,
+        layer: Layer,
+        name: &str,
+        size: (u32, u32),
+    ) -> Result<Panel> {
+        let surface = compositor.create_surface(qh);
+        let layer = layers.create_layer_surface(qh, surface, layer, Some(format!("foxai-{name}")), None);
+        layer.set_size(size.0, size.1);
+        let pool = SlotPool::new((size.0 * size.1 * 4) as usize, shm)?;
+        Ok(Panel { layer, pool, size, scale: 1, ready: false, stale: true })
+    }
+
+    fn resize(&mut self, size: (u32, u32)) {
+        if self.size != size {
+            self.size = size;
+            self.layer.set_size(size.0, size.1);
+        }
+        self.stale = true;
+    }
+
+    fn present(&mut self, canvas: &Canvas) -> Result<()> {
+        let (w, h) = (canvas.map.width() as i32, canvas.map.height() as i32);
+        let (buffer, target) = self.pool.create_buffer(w, h, w * 4, wl_shm::Format::Argb8888)?;
+        canvas.copy_to(target);
+        let surface = self.layer.wl_surface();
+        surface.set_buffer_scale(self.scale as i32);
+        surface.damage_buffer(0, 0, w, h);
+        buffer.attach_to(surface)?;
+        self.layer.commit();
+        self.stale = false;
+        Ok(())
+    }
+}
+
+fn pins_file() -> PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+    base.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")).join("foxai-shell/dock")
+}
+
+fn read_pins() -> Vec<String> {
+    match fs::read_to_string(pins_file()) {
+        Ok(text) => text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect(),
+        Err(_) => FIRST_PINS.map(String::from).into(),
+    }
+}
+
+impl Shell {
+    fn colors(&self) -> paint::Palette {
+        paint::palette(self.dark)
+    }
+
+    fn set_dark(&mut self, dark: bool) {
+        if dark != self.dark {
+            self.dark = dark;
+            self.icons = Icons::new(&self.folders, dark);
+        }
+        self.everything_stale();
+    }
+
+    fn everything_stale(&mut self) {
+        self.dock_panel.stale = true;
+        for p in [&mut self.launcher_panel, &mut self.menu_panel].into_iter().flatten() {
+            p.stale = true;
+        }
+    }
+
+    fn look_for_update(&mut self) {
+        let changed = fs::metadata(UPDATE_STATE).and_then(|m| m.modified()).ok();
+        if changed == self.update_seen {
+            return;
+        }
+        self.update_seen = changed;
+        // A file that is being replaced or damaged only means: nothing to show.
+        let waiting = State::load(UPDATE_STATE.as_ref()).is_ok_and(|s| s.with_status(Status::Staged).is_some());
+        if waiting != self.update_waiting {
+            self.update_waiting = waiting;
+            self.windows_changed();
+        }
+    }
+
+    /// Builds the dock anew from pins and windows.
+    pub fn windows_changed(&mut self) {
+        let room = self.screen().map_or(1280, |s| s.0);
+        self.dock.build(&self.apps, &self.pins, &self.windows, self.update_waiting, room);
+        self.dock_panel.resize((self.dock.width, view::DOCK_HEIGHT));
+    }
+
+    fn screen(&self) -> Option<(u32, u32)> {
+        let output = self.outputs.outputs().next()?;
+        let (w, h) = self.outputs.info(&output)?.logical_size?;
+        Some((w.try_into().ok()?, h.try_into().ok()?))
+    }
+
+    fn save_pins(&self) {
+        let text = self.pins.join("\n") + "\n";
+        if let Err(e) = foxai_update_core::state::write_atomic(&pins_file(), text.as_bytes()) {
+            eprintln!("Dock ayarı kaydedilemedi: {e:#}");
+        }
+    }
+
+    fn toggle_launcher(&mut self) {
+        self.menu_panel = None;
+        if self.launcher_panel.take().is_some() {
+            return;
+        }
+        self.apps = apps::read_all(&self.folders);
+        self.windows_changed();
+        self.grid = Grid::open(&self.apps);
+        let size = view::launcher_size(self.screen());
+        match Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Overlay, "launcher", size) {
+            Ok(p) => {
+                p.layer.set_anchor(Anchor::BOTTOM);
+                p.layer.set_margin(0, 0, 12, 0);
+                p.layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
+                p.layer.commit();
+                self.launcher_panel = Some(p);
+            }
+            Err(e) => eprintln!("Başlatıcı açılamadı: {e:#}"),
+        }
+    }
+
+    fn open_menu(&mut self, item: usize) {
+        self.launcher_panel = None;
+        self.menu_panel = None;
+        let Some(menu) = Menu::of(&self.dock, item, &self.windows, &self.fonts) else { return };
+        let size = menu.size();
+        let screen = self.screen().map_or(1280, |s| s.0) as f32;
+        let middle = (screen - self.dock.width as f32) / 2.0 + self.dock.middle(item);
+        let x = (middle - size.0 as f32 / 2.0).clamp(8.0, (screen - size.0 as f32 - 8.0).max(8.0));
+        self.menu = menu;
+        match Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Overlay, "menu", size) {
+            Ok(p) => {
+                p.layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT);
+                p.layer.set_margin(0, 0, 4, x as i32);
+                p.layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
+                p.layer.commit();
+                self.menu_panel = Some(p);
+            }
+            Err(e) => eprintln!("Menü açılamadı: {e:#}"),
+        }
+    }
+
+    /// Starts a program and asks KWin to let its window come to the front.
+    fn start(&mut self, app: App) {
+        self.launcher_panel = None;
+        let (Some(activation), Some(seat)) = (&self.activation, &self.seat) else {
+            launch::start(&app, None);
+            return;
+        };
+        activation.request_token(
+            &self.qh,
+            RequestData {
+                app_id: Some(app.id.clone()),
+                seat_and_serial: Some((seat.clone(), self.serial)),
+                surface: Some(self.dock_panel.layer.wl_surface().clone()),
+                udata: (),
+            },
+        );
+        self.starting.push_back(app);
+    }
+
+    fn start_id(&mut self, id: &str) {
+        if let Some(app) = self.apps.iter().find(|a| a.id == id).cloned() {
+            self.start(app);
+        }
+    }
+
+    fn press_dock(&mut self, item: usize, button: u32) {
+        const RIGHT: u32 = 0x111;
+        const MIDDLE: u32 = 0x112;
+        let had_menu = self.menu_panel.take().is_some();
+        match (self.dock.items.get(item).cloned(), button) {
+            (Some(Item::Launcher), _) => self.toggle_launcher(),
+            (Some(Item::Update), _) => self.start_id("org.foxai.Hello"),
+            (Some(Item::App { .. }), RIGHT) if !had_menu => self.open_menu(item),
+            (Some(Item::App { id, .. }), MIDDLE) => self.start_id(&id),
+            (Some(Item::App { id, windows, .. }), button) if button != RIGHT => {
+                self.launcher_panel = None;
+                let mine: Vec<&windows::Window> = windows.iter().filter_map(|w| self.windows.get(*w)).collect();
+                match (mine.iter().position(|w| w.active()), mine.len()) {
+                    (_, 0) => self.start_id(&id),
+                    (Some(_), 1) => mine[0].minimize(),
+                    // Goes round through the windows of one program.
+                    (Some(at), n) => mine[(at + 1) % n].activate(),
+                    (None, n) => mine[n - 1].activate(),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn choose(&mut self, choice: Choice) {
+        self.menu_panel = None;
+        match choice {
+            Choice::Window(i) => {
+                if let Some(w) = self.menu.windows.get(i).and_then(|id| self.windows.iter().find(|w| &w.handle == id)) {
+                    w.activate();
+                }
+            }
+            Choice::New => self.start_id(&self.menu.app.clone()),
+            Choice::Pin => {
+                let id = self.menu.app.clone();
+                if self.pins.contains(&id) {
+                    self.pins.retain(|p| *p != id);
+                } else {
+                    self.pins.push(id);
+                }
+                self.save_pins();
+                self.windows_changed();
+            }
+            Choice::Close => {
+                for w in self.windows.iter().filter(|w| self.menu.windows.contains(&w.handle)) {
+                    w.handle.close();
+                }
+            }
+        }
+    }
+
+    fn press_launcher(&mut self, at: (f64, f64)) {
+        let size = self.launcher_panel.as_ref().map_or((0, 0), |p| p.size);
+        match self.grid.hit(at, size) {
+            Some(view::Hit::App(i)) => {
+                if let Some(app) = self.apps.get(i).cloned() {
+                    self.start(app);
+                }
+            }
+            Some(view::Hit::Leave(how)) => {
+                self.launcher_panel = None;
+                bus::leave(how);
+            }
+            None => {}
+        }
+    }
+
+    fn key(&mut self, event: &KeyEvent) {
+        if event.keysym == Keysym::Escape {
+            self.launcher_panel = None;
+            self.menu_panel = None;
+            return;
+        }
+        if let Some(panel) = &mut self.menu_panel {
+            panel.stale = true;
+            match event.keysym {
+                Keysym::Up => self.menu.step(-1),
+                Keysym::Down | Keysym::Tab => self.menu.step(1),
+                Keysym::Return | Keysym::KP_Enter | Keysym::space => {
+                    if let Some(c) = self.menu.chosen() {
+                        self.choose(c);
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
+        let Some(panel) = &mut self.launcher_panel else { return };
+        panel.stale = true;
+        let rows = view::rows(panel.size) as i32;
+        let columns = view::columns(panel.size) as i32;
+        match event.keysym {
+            Keysym::Left => self.grid.step(-1, panel.size),
+            Keysym::Right | Keysym::Tab => self.grid.step(1, panel.size),
+            Keysym::Up => self.grid.step(-columns, panel.size),
+            Keysym::Down => self.grid.step(columns, panel.size),
+            Keysym::Page_Up => self.grid.step(-columns * rows, panel.size),
+            Keysym::Page_Down => self.grid.step(columns * rows, panel.size),
+            Keysym::Return | Keysym::KP_Enter => {
+                if let Some(app) = self.grid.chosen().and_then(|i| self.apps.get(i)).cloned() {
+                    self.start(app);
+                }
+            }
+            Keysym::BackSpace => {
+                if self.control {
+                    self.grid.text.clear();
+                } else {
+                    self.grid.text.pop();
+                }
+                self.grid.filter(&self.apps);
+            }
+            _ if self.control => {}
+            _ => {
+                let typed = event.utf8.iter().flat_map(|t| t.chars()).filter(|c| !c.is_control());
+                let before = self.grid.text.len();
+                self.grid.text.extend(typed.take(64_usize.saturating_sub(before)));
+                if self.grid.text.len() != before {
+                    self.grid.filter(&self.apps);
+                }
+            }
+        }
+    }
+
+    fn draw_all(&mut self) -> Result<()> {
+        let colors = self.colors();
+        let p = &mut self.dock_panel;
+        if p.ready && p.stale
+            && let Some(mut c) = Canvas::new(p.size.0, p.size.1, p.scale)
+        {
+            self.dock.draw(&mut c, &self.fonts, &mut self.icons, colors);
+            // Clicks beside the bar belong to the window behind it.
+            let region = Region::new(&self.compositor)?;
+            region.add(0, view::BAR_TOP as i32, p.size.0 as i32, (view::DOCK_HEIGHT - view::BAR_TOP) as i32);
+            p.layer.wl_surface().set_input_region(Some(region.wl_region()));
+            p.present(&c)?;
+        }
+        if let Some(p) = &mut self.launcher_panel
+            && p.ready && p.stale
+            && let Some(mut c) = Canvas::new(p.size.0, p.size.1, p.scale)
+        {
+            self.grid.draw(&mut c, p.size, &self.apps, &self.fonts, &mut self.icons, colors);
+            p.present(&c)?;
+        }
+        if let Some(p) = &mut self.menu_panel
+            && p.ready && p.stale
+            && let Some(mut c) = Canvas::new(p.size.0, p.size.1, p.scale)
+        {
+            self.menu.draw(&mut c, &self.fonts, colors);
+            p.present(&c)?;
+        }
+        Ok(())
+    }
+
+    fn panel_of(&mut self, surface: &wl_surface::WlSurface) -> Option<&mut Panel> {
+        [Some(&mut self.dock_panel), self.launcher_panel.as_mut(), self.menu_panel.as_mut()]
+            .into_iter()
+            .flatten()
+            .find(|p| p.layer.wl_surface() == surface)
+    }
+}
+
+impl LayerShellHandler for Shell {
+    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
+        let is = |p: &Option<Panel>| p.as_ref().is_some_and(|p| p.layer.wl_surface() == layer.wl_surface());
+        if is(&self.launcher_panel) {
+            self.launcher_panel = None;
+        } else if is(&self.menu_panel) {
+            self.menu_panel = None;
+        } else if self.dock_panel.layer.wl_surface() == layer.wl_surface() {
+            // Its screen is gone. systemd starts the shell again on another one.
+            self.exit = true;
+        }
+    }
+
+    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface, new: LayerSurfaceConfigure, _: u32) {
+        if let Some(p) = self.panel_of(layer.wl_surface()) {
+            let pick = |given: u32, own: u32| if given == 0 { own } else { given };
+            p.size = (pick(new.new_size.0, p.size.0), pick(new.new_size.1, p.size.1));
+            p.ready = true;
+            p.stale = true;
+        }
+    }
+}
+
+impl CompositorHandler for Shell {
+    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, surface: &wl_surface::WlSurface, factor: i32) {
+        if let Some(p) = self.panel_of(surface) {
+            p.scale = factor.clamp(1, 4) as u32;
+            p.stale = true;
+        }
+    }
+    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {}
+    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+}
+
+impl OutputHandler for Shell {
+    fn output_state(&mut self) -> &mut OutputState {
+        &mut self.outputs
+    }
+    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
+        self.windows_changed();
+    }
+    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
+        self.windows_changed();
+    }
+    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+}
+
+impl SeatHandler for Shell {
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.seats
+    }
+    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, what: Capability) {
+        if what == Capability::Keyboard && self.keyboard.is_none() {
+            let again = Box::new(|shell: &mut Shell, _: &wl_keyboard::WlKeyboard, event| shell.key(&event));
+            match self.seats.get_keyboard_with_repeat(qh, &seat, None, self.loop_handle.clone(), again) {
+                Ok(k) => self.keyboard = Some(k),
+                Err(e) => eprintln!("Klavye kullanılamıyor: {e}"),
+            }
+        }
+        if what == Capability::Pointer && self.pointer.is_none() {
+            match self.seats.get_pointer(qh, &seat) {
+                Ok(p) => {
+                    let shape = self.cursors.as_ref().map(|c| c.get_shape_device(&p, qh));
+                    self.pointer = Some((p, shape));
+                }
+                Err(e) => eprintln!("Fare kullanılamıyor: {e}"),
+            }
+        }
+        self.seat = Some(seat);
+    }
+    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, what: Capability) {
+        if what == Capability::Keyboard
+            && let Some(k) = self.keyboard.take()
+        {
+            k.release();
+        }
+        if what == Capability::Pointer
+            && let Some((p, shape)) = self.pointer.take()
+        {
+            if let Some(s) = shape {
+                s.destroy();
+            }
+            p.release();
+        }
+    }
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+}
+
+impl KeyboardHandler for Shell {
+    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, serial: u32, _: &[u32], _: &[Keysym]) {
+        self.serial = serial;
+    }
+    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, surface: &wl_surface::WlSurface, _: u32) {
+        // The person went on to something else.
+        let is = |p: &Option<Panel>| p.as_ref().is_some_and(|p| p.layer.wl_surface() == surface);
+        if is(&self.launcher_panel) {
+            self.launcher_panel = None;
+        }
+        if is(&self.menu_panel) {
+            self.menu_panel = None;
+        }
+    }
+    fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, serial: u32, event: KeyEvent) {
+        self.serial = serial;
+        self.key(&event);
+    }
+    fn repeat_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
+        self.key(&event);
+    }
+    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
+    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, m: Modifiers, _: RawModifiers, _: u32) {
+        self.control = m.ctrl;
+    }
+}
+
+impl PointerHandler for Shell {
+    fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
+        for e in events {
+            let on_dock = &e.surface == self.dock_panel.layer.wl_surface();
+            let on_launcher = self.launcher_panel.as_ref().is_some_and(|p| p.layer.wl_surface() == &e.surface);
+            let on_menu = self.menu_panel.as_ref().is_some_and(|p| p.layer.wl_surface() == &e.surface);
+            match e.kind {
+                PointerEventKind::Enter { serial } => {
+                    if let Some((_, Some(shape))) = &self.pointer {
+                        shape.set_shape(serial, Shape::Default);
+                    }
+                }
+                PointerEventKind::Leave { .. } if on_dock => {
+                    self.dock_panel.stale |= self.dock.point(None);
+                }
+                PointerEventKind::Press { button, serial, .. } => {
+                    self.serial = serial;
+                    if on_dock {
+                        if let Some(i) = self.dock.at(e.position) {
+                            self.press_dock(i, button);
+                        } else {
+                            self.menu_panel = None;
+                        }
+                    } else if on_launcher {
+                        self.press_launcher(e.position);
+                    } else if on_menu
+                        && let Some(c) = self.menu.hit(e.position)
+                    {
+                        self.choose(c);
+                    }
+                    continue;
+                }
+                PointerEventKind::Axis { vertical, .. } if on_launcher => {
+                    if let Some(p) = &mut self.launcher_panel {
+                        let steps = if vertical.discrete != 0 { vertical.discrete } else { (vertical.absolute / 15.0).round() as i32 };
+                        p.stale |= self.grid.scroll(steps.signum(), p.size);
+                    }
+                }
+                _ => {}
+            }
+            // A launcher that opens under a resting pointer keeps its first choice.
+            let entered = matches!(e.kind, PointerEventKind::Enter { .. });
+            if matches!(e.kind, PointerEventKind::Motion { .. }) || (entered && !on_launcher) {
+                if on_dock {
+                    self.dock_panel.stale |= self.dock.point(Some(e.position));
+                } else if on_launcher && let Some(p) = &mut self.launcher_panel {
+                    p.stale |= self.grid.point(e.position, p.size);
+                } else if on_menu && let Some(p) = &mut self.menu_panel {
+                    p.stale |= self.menu.point(e.position);
+                }
+            }
+        }
+    }
+}
+
+impl ActivationHandler for Shell {
+    type RequestUdata = ();
+    fn new_token(&mut self, token: String, _: &RequestData<()>) {
+        if let Some(app) = self.starting.pop_front() {
+            launch::start(&app, Some(&token));
+        }
+    }
+}
+
+impl ShmHandler for Shell {
+    fn shm_state(&mut self) -> &mut Shm {
+        &mut self.shm
+    }
+}
+
+impl ProvidesRegistryState for Shell {
+    fn registry(&mut self) -> &mut RegistryState {
+        &mut self.registry
+    }
+    registry_handlers![OutputState, SeatState];
+}
+
+delegate_registry!(Shell);
+delegate_dispatch2!(Shell);

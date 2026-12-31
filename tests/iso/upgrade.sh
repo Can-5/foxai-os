@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Brings an older installation (foxai-update 0.1.0, made by install.sh) up to
+# date from the published package source, as a user's computer would do it.
+#   upgrade.sh DISK.qcow2 FIRMWARE.fd   both are copied, not changed
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; VM="$HERE/../vm/vm.sh"
+DISK="$(realpath "${1:?Disk gerekli}")"; FIRMWARE="$(realpath "${2:?Firmware gerekli}")"
+SOURCE=https://can-5.github.io/foxai-os/repo/45/x86_64
+KEY="$HERE/../../packaging/foxai-release/SOURCES/RPM-GPG-KEY-foxai-os-45"
+export FOXAI_VM_DIR="$HOME/.cache/foxai-os-iso/upgrade" FOXAI_VM_PORT=2371 FOXAI_VM_MB="${FOXAI_VM_MB:-2048}"
+mkdir -p "$FOXAI_VM_DIR"; FAILED=0
+in_vm() { "$VM" ssh "$@"; }
+is() { if [ "$2" = "$3" ]; then echo "  PASS: $1"; else echo "  FAIL: $1 (beklenen '$2', gelen '$3')"; FAILED=1; fi; }
+version() { in_vm "rpm -q --qf '%{VERSION}-%{RELEASE}' $1"; }
+trap '"$VM" kill' EXIT
+cp --reflink=auto "$DISK" "$FOXAI_VM_DIR/disk.qcow2"; cp "$FIRMWARE" "$FOXAI_VM_DIR/vars.fd"
+"$VM" start; "$VM" wait 180 || exit 1
+echo "  önce: $(version foxai-update), $(version foxai-release), $(in_vm uname -r)"
+in_vm 'echo benim > /etc/deneme-ayar'
+# Releases before 45-3 do not know the source yet: once by hand.
+"$VM" put "$KEY"
+in_vm "rpm --import /root/$(basename "$KEY") && dnf5 -y install $SOURCE/foxai-release-45-3.fc45.noarch.rpm" 2>&1 | tail -2
+is "imzalı kaynak okunuyor" 0 "$(in_vm 'dnf5 -y --refresh --repo=foxai repoquery foxai-shell >/dev/null 2>&1; echo $?')"
+in_vm 'foxai-update hazirla 2>&1; echo "kod $?"' | tail -4 | sed 's/^/    /'
+is "çalışan sistem değişmedi" 0.1.0-1.fc45 "$(version foxai-update)"
+in_vm systemctl reboot; sleep 5; "$VM" wait 240 || exit 1
+for _ in $(seq 90); do in_vm 'foxai-update durum' 2>/dev/null | grep -q '^\*.*sağlıklı' && break; sleep 2; done
+is "yeni sistem sağlıklı" 1 "$(in_vm 'foxai-update durum' | grep -c '^\*.*sağlıklı')"
+is "foxai-update yeni" 0.2.0-1.fc45 "$(version foxai-update)"
+is "foxai-hello yeni" 0.2.0-1.fc45 "$(version foxai-hello)"
+is "paket imzası FoxAI'nin" 1 "$(in_vm 'rpm -qi foxai-update' | grep -ciE 'signature.*b7219aab9dc90fcd')"
+is "kullanıcının ayarı duruyor" benim "$(in_vm 'cat /etc/deneme-ayar')"
+is "kernel listesi kabul edildi" 0 "$(in_vm 'foxai-update kanallar >/dev/null 2>&1; echo $?')"
+in_vm 'foxai-update durum; foxai-update kanallar; systemctl --failed --no-legend' | sed 's/^/    /'
+[ "$FAILED" = 0 ] && echo "== yükseltme: GEÇTİ" || echo "== yükseltme: KALDI"; exit "$FAILED"

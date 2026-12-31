@@ -1,0 +1,13 @@
+# FoxAI OS' own programs. This source can deliver nothing else: Fedora's
+# packages come from Fedora only.
+[foxai]
+name=FoxAI OS $releasever
+baseurl=https://can-5.github.io/foxai-os/repo/$releasever/$basearch/
+includepkgs=foxai-*
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-foxai-os-45
+# A source that cannot be reached must not hold back Fedora's updates.
+skip_if_unavailable=1
+metadata_expire=6h

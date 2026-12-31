@@ -1,0 +1,10 @@
+[Unit]
+Description=FoxAI OS: look for updates now and then
+
+[Timer]
+OnBootSec=15min
+OnUnitInactiveSec=6h
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

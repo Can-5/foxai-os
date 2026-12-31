@@ -1,0 +1,58 @@
+# FoxAI OS installer. Language, disk, user and time zone are left out on
+# purpose: the installer asks for them. No disk is touched without a choice.
+graphical
+url --metalink=https://mirrors.fedoraproject.org/metalink?repo=fedora-45&arch=x86_64
+# Not "updates": the installer has a disabled repository of that name, and
+# would change its address without switching it on.
+repo --name=fedora-updates --metalink=https://mirrors.fedoraproject.org/metalink?repo=updates-released-f45&arch=x86_64
+repo --name=foxai --baseurl=file:///run/install/repo/foxai
+
+%packages
+@^kde-desktop-environment
+foxai-release
+foxai-branding
+foxai-update
+foxai-hello
+foxai-driver
+foxai-security
+foxai-shell
+foxai-store
+# Fedora's name and pictures belong to Fedora.
+-fedora-logos
+generic-logos
+# System packages come through FoxAI Hello only. Discover keeps Flatpak apps.
+-plasma-discover-packagekit
+-plasma-discover-offline-updates
+-plasma-discover-notifier
+# It can change the running system behind the update's back.
+-PackageKit
+-PackageKit-command-not-found
+# FoxAI Hello and the dock greet instead; this one took 500 MB at first start.
+-plasma-welcome
+-plasma-welcome-fedora
+# The mail suite keeps a MySQL server and a dozen agents running for each user,
+# also for those who never open it: 600 MB measured. It can be installed later.
+-akonadi-server
+-akonadi-server-mysql
+-mariadb-server
+-kmail
+-kontact
+-korganizer
+-kaddressbook
+-akregator
+-kleopatra
+-kdepim-addons
+-kdepim-runtime
+-pim-data-exporter
+-pim-sieve-editor
+-kmail-account-wizard
+-akonadi-import-wizard
+-grantlee-editor
+%end
+
+%post
+# The first-start assistant is for computers sold without a user.
+if getent passwd | awk -F: "\$3 >= 1000 && \$3 < 60000 {found=1} END {exit !found}"; then
+    touch /etc/plasma-setup-done
+fi
+%end

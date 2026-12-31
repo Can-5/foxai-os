@@ -1,0 +1,12 @@
+NAME="FoxAI OS"
+VERSION="45"
+ID=foxai
+ID_LIKE="fedora"
+VERSION_ID=45
+PRETTY_NAME="FoxAI OS 45"
+LOGO=foxai-logo
+ANSI_COLOR="38;2;29;138;243"
+CPE_NAME="cpe:/o:foxai:foxai_os:45"
+HOME_URL="https://github.com/Can-5/foxai-os"
+BUG_REPORT_URL="https://github.com/Can-5/foxai-os/issues"
+FOXAI_SUPPORT_END="2027-12-01"

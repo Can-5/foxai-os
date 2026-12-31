@@ -1,0 +1,13 @@
+[Unit]
+Description=FoxAI OS update service
+
+[Service]
+Type=dbus
+BusName=org.foxai.Update1
+ExecStart=/usr/bin/foxai-updated
+# Building an update must not be felt.
+CPUWeight=20
+IOWeight=20
+CPUQuota=200%
+MemoryHigh=1500M
+Nice=10

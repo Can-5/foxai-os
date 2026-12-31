@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FoxAI Hello
+Comment=System updates, history and resource use
+Comment[tr]=Sistem güncellemeleri, geçmiş ve kaynak kullanımı
+Exec=foxai-hello
+Icon=org.foxai.Hello
+Categories=System;
+Keywords=update;kernel;rollback;güncelleme;geri dönüş;
+StartupWMClass=org.foxai.Hello

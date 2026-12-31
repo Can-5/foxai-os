@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3840" height="2160" viewBox="0 0 3840 2160">
+<defs><linearGradient id="g" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#f4f7fa"/><stop offset="1" stop-color="#d7e3ee"/></linearGradient></defs>
+<rect width="3840" height="2160" fill="url(#g)"/>
+<g fill="none" stroke-linecap="round">
+<path d="M-20 1500 C1150 1500 2350 260 3860 260" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.39"/>
+<path d="M-20 1519 C1174 1519 2338 291 3860 291" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.41"/>
+<path d="M-20 1538 C1197 1538 2326 335 3860 335" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.43"/>
+<path d="M-20 1557 C1221 1557 2315 384 3860 384" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.45"/>
+<path d="M-20 1576 C1245 1576 2303 438 3860 438" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.47"/>
+<path d="M-20 1595 C1268 1595 2291 495 3860 495" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.49"/>
+<path d="M-20 1614 C1292 1614 2279 556 3860 556" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.51"/>
+<path d="M-20 1633 C1315 1633 2267 618 3860 618" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.52"/>
+<path d="M-20 1652 C1339 1652 2255 684 3860 684" stroke="#d9541e" stroke-width="9" stroke-opacity="1.00"/>
+<path d="M-20 1671 C1363 1671 2244 751 3860 751" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.56"/>
+<path d="M-20 1690 C1386 1690 2232 820 3860 820" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.58"/>
+<path d="M-20 1709 C1410 1709 2220 891 3860 891" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.56"/>
+<path d="M-20 1728 C1434 1728 2208 963 3860 963" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.54"/>
+<path d="M-20 1747 C1457 1747 2196 1037 3860 1037" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.52"/>
+<path d="M-20 1766 C1481 1766 2185 1113 3860 1113" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.50"/>
+<path d="M-20 1785 C1505 1785 2173 1189 3860 1189" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.48"/>
+<path d="M-20 1804 C1528 1804 2161 1267 3860 1267" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.46"/>
+<path d="M-20 1823 C1552 1823 2149 1347 3860 1347" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.44"/>
+<path d="M-20 1842 C1575 1842 2137 1427 3860 1427" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.43"/>
+<path d="M-20 1861 C1599 1861 2125 1509 3860 1509" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.41"/>
+<path d="M-20 1880 C1623 1880 2114 1592 3860 1592" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.39"/>
+<path d="M-20 1899 C1646 1899 2102 1675 3860 1675" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.37"/>
+<path d="M-20 1918 C1670 1918 2090 1760 3860 1760" stroke="#1c6fbd" stroke-width="3" stroke-opacity="0.35"/>
+</g>
+</svg>

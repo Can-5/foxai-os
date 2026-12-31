@@ -1,0 +1,13 @@
+[package]
+name = "foxai-security"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+foxai-ui = { path = "../ui" }
+foxai-update-core = { path = "../core" }
+eframe.workspace = true

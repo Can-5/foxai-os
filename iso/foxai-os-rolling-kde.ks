@@ -29,9 +29,12 @@ policycoreutils
 -i686-zlib
 -i686-sqlite
 -i686-bzip2-libs
-# foxai-release / foxai-release-identity geçici olarak yorum satırı
-# foxai-release
-# foxai-release-identity
+foxai-release
+foxai-release-identity
+# FoxAI branding
+foxai-branding-wallpapers
+foxai-branding-icons
+foxai-branding-boot
 %end
 
 %post
@@ -82,6 +85,16 @@ sysctl --system >/dev/null 2>&1 || true
 echo "FoxGuard hardening applied."
 FOXEOF
 chmod +x /usr/local/bin/foxguard-hardening.sh
+
+# FoxAI branding varlıklarını kur
+mkdir -p /usr/share/backgrounds/foxai
+mkdir -p /usr/share/icons/foxai
+mkdir -p /usr/share/plymouth/themes/foxai
+cp /usr/share/foxai-branding/wallpapers/foxai-default.svg /usr/share/backgrounds/foxai/ 2>/dev/null || true
+cp /usr/share/foxai-branding/wallpapers/foxai-dark.svg /usr/share/backgrounds/foxai/ 2>/dev/null || true
+cp -r /usr/share/foxai-branding/icons/foxai/* /usr/share/icons/foxai/ 2>/dev/null || true
+cp -r /usr/share/foxai-branding/plymouth/foxai/* /usr/share/plymouth/themes/foxai/ 2>/dev/null || true
+setenforce 1 2>/dev/null || true
 
 # sddm devre dışı (plasmalogin alias çakışması)
 systemctl disable sddm 2>/dev/null || true

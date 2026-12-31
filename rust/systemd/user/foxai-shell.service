@@ -1,0 +1,15 @@
+[Unit]
+Description=FoxAI Shell: dock and application launcher
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+# It needs KWin; other desktops keep their own panels.
+ExecCondition=/bin/sh -c '[ "$XDG_CURRENT_DESKTOP" = KDE ] && [ -n "$WAYLAND_DISPLAY" ]'
+ExecStart=/usr/bin/foxai-shell
+Restart=on-failure
+RestartSec=2
+Slice=session.slice
+
+[Install]
+WantedBy=graphical-session.target

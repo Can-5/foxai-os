@@ -1,0 +1,21 @@
+# Build artifacts
+iso/squashfs-root/
+iso/out/
+iso/extract/
+iso/*.iso
+iso/*.iso.part.*
+debugdata/
+final-pkgsizes.txt
+original-pkgsizes.txt
+pkglists/
+
+# Lorax build logs
+lorax.log
+pylorax.log
+program.log
+lorax.conf
+
+
+
+# Rust
+rust/target/

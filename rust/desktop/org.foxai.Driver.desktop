@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FoxAI Driver
+Comment=Devices of this computer and their drivers
+Comment[tr]=Bu bilgisayarın aygıtları ve sürücüleri
+Exec=foxai-driver
+Icon=org.foxai.Driver
+Categories=Settings;HardwareSettings;
+Keywords=driver;nvidia;hardware;sürücü;aygıt;donanım;ekran kartı;
+StartupWMClass=org.foxai.Driver

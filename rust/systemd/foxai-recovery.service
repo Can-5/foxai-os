@@ -1,0 +1,21 @@
+[Unit]
+Description=FoxAI OS recovery menu
+DefaultDependencies=no
+RequiresMountsFor=/var /boot
+After=sysinit.target plymouth-start.service
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionKernelCommandLine=foxai.recovery=1
+
+[Service]
+ExecStartPre=-/usr/bin/plymouth quit
+ExecStart=/usr/bin/foxai-update kurtarma
+Restart=always
+RestartSec=1
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+# The console the kernel was told to use last; tty1 on a normal machine.
+TTYPath=/dev/console
+TTYReset=yes
+TTYVHangup=yes

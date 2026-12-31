@@ -1,0 +1,20 @@
+[Unit]
+Description=FoxAI OS: judge a trial boot
+# Not ordered after the target it waits for: it must also run when that
+# target is never reached.
+DefaultDependencies=no
+RequiresMountsFor=/var /boot
+After=boot-efi.mount
+After=local-fs.target dbus.socket
+# If the judge itself dies, a trial must not go on unjudged.
+OnFailure=foxai-update-emergency.service
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionPathExists=/var/lib/foxai-update/state.json
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/foxai-update boot-check
+
+[Install]
+WantedBy=sysinit.target

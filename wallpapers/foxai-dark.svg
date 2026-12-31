@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <!-- FoxAI OS Dark Wallpaper (Phase 1 placeholder) -->
+  <!-- Dark variant for dark mode -->
+  <rect width="1920" height="1080" fill="#1a1a1a"/>
+  <circle cx="960" cy="540" r="400" fill="#2a2a2a" opacity="0.8"/>
+  <circle cx="960" cy="540" r="200" fill="#1d8af2" opacity="0.25"/>
+  <text x="960" y="560" font-family="sans-serif" font-size="48" fill="#e0e0e0" text-anchor="middle" font-weight="300">FoxAI OS</text>
+  <text x="960" y="610" font-family="sans-serif" font-size="24" fill="#999999" text-anchor="middle" font-weight="300">Fedora 45 KDE Plasma — Dark</text>
+</svg>

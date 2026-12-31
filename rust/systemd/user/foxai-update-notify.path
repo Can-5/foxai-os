@@ -1,0 +1,8 @@
+[Unit]
+Description=FoxAI OS: watch for update news
+
+[Path]
+PathChanged=/var/lib/foxai-update
+
+[Install]
+WantedBy=graphical-session.target

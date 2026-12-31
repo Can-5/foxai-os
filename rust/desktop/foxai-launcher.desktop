@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FoxAI Launcher
+Name[tr]=FoxAI Başlatıcı
+Comment=Opens the application launcher
+Comment[tr]=Uygulama başlatıcıyı açar
+Exec=foxai-shell ac
+Icon=foxai-logo
+X-KDE-Shortcuts=Meta,Alt+F1

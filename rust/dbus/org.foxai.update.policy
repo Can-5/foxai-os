@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>FoxAI OS</vendor>
+  <action id="org.foxai.update.check">
+    <description>Check for updates</description>
+    <description xml:lang="tr">Güncellemeleri denetle</description>
+    <message>Authentication is required to check for updates</message>
+    <message xml:lang="tr">Güncellemeleri denetlemek için kimlik doğrulaması gerekiyor</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>yes</allow_active></defaults>
+  </action>
+  <action id="org.foxai.update.prepare">
+    <description>Prepare a system update</description>
+    <description xml:lang="tr">Sistem güncellemesi hazırla</description>
+    <message>Authentication is required to prepare a system update</message>
+    <message xml:lang="tr">Sistem güncellemesi hazırlamak için kimlik doğrulaması gerekiyor</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+  </action>
+  <action id="org.foxai.update.rollback">
+    <description>Return to an earlier system</description>
+    <description xml:lang="tr">Önceki sisteme dön</description>
+    <message>Authentication is required to return to an earlier system</message>
+    <message xml:lang="tr">Önceki sisteme dönmek için kimlik doğrulaması gerekiyor</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+  </action>
+  <action id="org.foxai.update.configure">
+    <description>Change update settings</description>
+    <description xml:lang="tr">Güncelleme ayarlarını değiştir</description>
+    <message>Authentication is required to change update settings</message>
+    <message xml:lang="tr">Güncelleme ayarlarını değiştirmek için kimlik doğrulaması gerekiyor</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+  </action>
+  <action id="org.foxai.update.driver">
+    <description>Change the graphics driver</description>
+    <description xml:lang="tr">Ekran kartı sürücüsünü değiştir</description>
+    <message>Authentication is required to change the graphics driver</message>
+    <message xml:lang="tr">Ekran kartı sürücüsünü değiştirmek için kimlik doğrulaması gerekiyor</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+  </action>
+  <action id="org.foxai.update.key">
+    <description>Enrol this computer's signing key</description>
+    <description xml:lang="tr">Bu bilgisayarın imza anahtarını tanıt</description>
+    <message>Authentication is required to enrol this computer's signing key</message>
+    <message xml:lang="tr">Bu bilgisayarın imza anahtarını tanıtmak için kimlik doğrulaması gerekiyor</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+  </action>
+  <action id="org.foxai.update.protect">
+    <description>Switch a protection on</description>
+    <description xml:lang="tr">Bir korumayı aç</description>
+    <message>Authentication is required to switch a protection on</message>
+    <message xml:lang="tr">Bir korumayı açmak için kimlik doğrulaması gerekiyor</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+  </action>
+</policyconfig>

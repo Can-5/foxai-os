@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=FoxAI OS Boot
+Description=FoxAI OS boot theme
+Module=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/foxai
+ThemeScript=/usr/share/plymouth/themes/foxai/foxai.script
