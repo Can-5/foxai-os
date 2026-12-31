@@ -1,0 +1,8 @@
+#!/bin/sh
+# The login screen starts the on-screen keyboard on every computer, and it takes
+# 100 MB. This stands in front of it there: it is only needed with a touch
+# screen, or when no keyboard is connected.
+if grep -qs 'ID_INPUT_TOUCHSCREEN=1' /run/udev/data/c13:* ||
+    ! grep -qs 'ID_INPUT_KEYBOARD=1' /run/udev/data/c13:*; then
+    exec /usr/bin/plasma-keyboard "$@"
+fi

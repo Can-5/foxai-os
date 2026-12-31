@@ -21,6 +21,24 @@ Everything of FoxAI is written in Rust. One service (`foxai-updated`) serves
 all windows, starts when it is called and ends after a minute. The dock is the
 only FoxAI program that stays in memory: about 6 MB of its own.
 
+## Memory
+
+A new installation uses about 800 MB at the login screen and about 900 MB on
+the empty desktop (`free`, virtual machine with 3 GB and a graphics card that
+draws). Where windows are drawn by the processor it is about 200 MB more. To get
+there the installer leaves out or replaces parts of Fedora KDE:
+
+| Part | Instead |
+|---|---|
+| Mail suite with its MySQL server | Can be installed from the store |
+| `tuned` | `power-profiles-daemon`, with the same three profiles |
+| `abrt`, `rsyslog`, `mcelog` | The journal |
+| `xwaylandvideobridge` | Needed only when an old X11 program records the screen: `dnf install xwaylandvideobridge` |
+| On-screen keyboard at the login screen | Starts only with a touch screen or without a keyboard |
+
+Installations made before 45-0.2.1 get the last one as an update. The others
+stay as they are.
+
 ## How an update works
 
 1. A Btrfs snapshot of the root is made and DNF5 updates the snapshot. The
@@ -116,6 +134,8 @@ tests/iso/upgrade.sh DISK FIRMWARE  # an old installation, from the published so
 ```
 
 All of them use throwaway virtual machines and leave this computer alone.
+`FOXAI_VM_GPU=/dev/dri/renderD128` lets the machine draw with a graphics card,
+as a real computer does; without it memory figures come out too high.
 The VM tests run one at a time and wait until 3.5 GB of memory is free.
 
 ## Limits

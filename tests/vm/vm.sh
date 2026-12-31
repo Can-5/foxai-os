@@ -37,13 +37,17 @@ start)
     [ -z "${FOXAI_VM_CONSOLE:-}" ] || SERIAL="socket,id=s0,path=$DIR/console,server=on,wait=off,logfile=$DIR/serial.log"
     CODE=OVMF_CODE.fd; MACHINE=q35,accel=kvm
     [ -z "${FOXAI_VM_SECUREBOOT:-}" ] || { CODE=OVMF_CODE.secboot.fd; MACHINE="$MACHINE,smm=on"; }
+    # Without a graphics card every window draws with the processor, which costs
+    # memory that a real computer does not use. FOXAI_VM_GPU: a render node.
+    SCREEN=(-device virtio-vga -display none)
+    [ -z "${FOXAI_VM_GPU:-}" ] || SCREEN=(-device virtio-vga-gl -display "egl-headless,rendernode=$FOXAI_VM_GPU")
     qemu-system-x86_64 -name foxai-test -machine "$MACHINE" -global driver=cfi.pflash01,property=secure,value="$([ "$CODE" = OVMF_CODE.fd ] && echo off || echo on)" -cpu host -smp "${FOXAI_VM_CPUS:-4}" -m "${FOXAI_VM_MB:-3072}" \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/ovmf/$CODE \
         -drive if=pflash,format=raw,file="$DIR/vars.fd" \
         -drive if=virtio,file="$DISK",cache=writeback,discard=unmap \
         -drive if=virtio,format=raw,readonly=on,file="$HOME_DIR/seed.iso" \
         -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:"$PORT"-:22 \
-        -device virtio-rng-pci -device virtio-vga -display none \
+        -device virtio-rng-pci "${SCREEN[@]}" \
         -chardev "$SERIAL" -serial chardev:s0 \
         -monitor unix:"$DIR/monitor",server,nowait -pidfile "$DIR/pid" -daemonize
     ;;

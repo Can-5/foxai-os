@@ -30,6 +30,19 @@ generic-logos
 # FoxAI Hello and the dock greet instead; this one took 500 MB at first start.
 -plasma-welcome
 -plasma-welcome-fedora
+# The same power profiles as tuned with its bridge, in 2 MB instead of 42.
+power-profiles-daemon
+-tuned
+-tuned-ppd
+# Crash reports for Fedora's developers, who cannot do anything with ours.
+-abrt*
+-gnome-abrt
+# Lets old X11 programs record Wayland windows. It ran all the time for that;
+# "dnf install xwaylandvideobridge" brings it back.
+-xwaylandvideobridge
+# The journal already keeps these messages.
+-rsyslog
+-mcelog
 # The mail suite keeps a MySQL server and a dozen agents running for each user,
 # also for those who never open it: 600 MB measured. It can be installed later.
 -akonadi-server

@@ -42,6 +42,9 @@ check)
     is "Fedora logoları yok" 0 "$(in_vm 'rpm -q fedora-logos >/dev/null && echo 1 || echo 0')"
     is "Discover sistem paketlerine dokunmuyor" 0 "$(in_vm 'rpm -qa plasma-discover-packagekit plasma-discover-offline-updates | wc -l')"
     is "başarısız servis" 0 "$(in_vm 'systemctl --failed --no-legend | wc -l')"
+    is "tuned, abrt ve video köprüsü yok" 0 "$(in_vm 'rpm -qa tuned "abrt*" xwaylandvideobridge rsyslog | wc -l')"
+    is "güç profilleri çalışıyor" '"balanced"' "$(in_vm 'busctl get-property net.hadess.PowerProfiles /net/hadess/PowerProfiles net.hadess.PowerProfiles ActiveProfile' | cut -d' ' -f2)"
+    is "dokunmatik ekran yokken ekran klavyesi yok" 0 "$(in_vm 'pgrep -c plasma-keyboard')"
     sleep 60
     in_vm 'free -m | sed -n 2p; ps -eo rss,comm --sort=-rss | head -15; systemctl --failed --no-legend; systemd-analyze | head -1'
     [ "$FAILED" = 0 ] && echo "== kurulum: GEÇTİ" || echo "== kurulum: KALDI"; exit "$FAILED" ;;
