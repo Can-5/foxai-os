@@ -28,6 +28,8 @@ for _ in $(seq 90); do in_vm 'foxai-update durum' 2>/dev/null | grep -q '^\*.*sa
 is "yeni sistem sağlıklı" 1 "$(in_vm 'foxai-update durum' | grep -c '^\*.*sağlıklı')"
 is "foxai-update yeni" 0.2.0-1.fc45 "$(version foxai-update)"
 is "foxai-hello yeni" 0.2.0-1.fc45 "$(version foxai-hello)"
+is "foxai-branding yeni" 45-2.fc45 "$(version foxai-branding)"
+is "dokunmatik ekran yokken ekran klavyesi yok" 0 "$(in_vm 'pgrep -c plasma-keyboard')"
 is "paket imzası FoxAI'nin" 1 "$(in_vm 'rpm -q --qf "%{OPENPGP:pgpsig}\n" foxai-update' | grep -c d7219aab9dc90fcd)"
 is "kullanıcının ayarı duruyor" benim "$(in_vm 'cat /etc/deneme-ayar')"
 is "kernel listesi kabul edildi" 0 "$(in_vm 'foxai-update kanallar >/dev/null 2>&1; echo $?')"
