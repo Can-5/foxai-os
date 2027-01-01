@@ -25,7 +25,11 @@ in_vm 'foxai-update temizle; umount /sys/bus/pci/devices' > /dev/null
 in_vm 'printf "{\"serial\":999999,\"held\":[{\"kernel\":\"7.3.11-300.fc45\",\"reason\":\"deneme\"}]}" > /var/lib/foxai-update/kernels.json'
 in_vm 'foxai-update hazirla 2>&1' | tail -4 | sed 's/^/    /'
 is "bekletilen kernel hazırlanmadı" 7.2.11-300.fc45.x86_64 "$(in_vm 'foxai-update durum --json' | jq -r '[.deployments[] | select(.status=="staged")][0].kernel')"
+is "önceki durum yazıldı" true "$(in_vm 'foxai-update durum --json' | jq '[.deployments[] | select(.status=="staged")][0].seen | has("sleep") and has("screens")')"
+# As if five screens had been connected when it was prepared.
+in_vm 'cat /var/lib/foxai-update/state.json' | jq '(.deployments[] | select(.status=="staged") | .seen.screens) = 5' | in_vm 'cat > /run/s.json && cat /run/s.json > /var/lib/foxai-update/state.json'
 restart
 is "öteki güncellemeler geldi, kernel kaldı" 7.2.11-300.fc45.x86_64 "$(in_vm uname -r)"
 is "sistem sağlıklı" 1 "$(in_vm 'foxai-update durum' | grep -c '^\*.*sağlıklı')"
+has "eksilen ekran söylendi, sistem geri alınmadı" "Hazırlanırken 5 ekran" "$(in_vm 'foxai-update gecmis')"
 finish

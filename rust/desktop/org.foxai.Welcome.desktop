@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FoxAI Welcome
+Comment=First steps with FoxAI OS
+Comment[tr]=FoxAI OS ile ilk adımlar
+Exec=foxai-welcome
+Icon=org.foxai.Welcome
+Categories=Settings;
+Keywords=welcome;start;help;hoş geldiniz;başlangıç;yardım;
+StartupWMClass=org.foxai.Welcome

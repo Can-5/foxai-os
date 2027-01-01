@@ -136,6 +136,12 @@ impl Service {
         self.job("org.foxai.update.protect", &["guvenlik", fix.name()], &h, c).await
     }
 
+    /// What networks learn about this computer, in fixed words.
+    async fn set_privacy(&self, name: &str, #[zbus(header)] h: Header<'_>, #[zbus(connection)] c: &zbus::Connection) -> fdo::Result<()> {
+        let choice = foxai_update_core::privacy::Choice::parse(name).map_err(invalid)?;
+        self.job("org.foxai.update.privacy", &["gizlilik", choice.name()], &h, c).await
+    }
+
     /// A snapshot of `/home` now. It costs next to nothing, and only the
     /// timer deletes for space, so a person at the computer needs no password.
     async fn take_moment(&self, #[zbus(header)] h: Header<'_>, #[zbus(connection)] c: &zbus::Connection) -> fdo::Result<()> {

@@ -5,6 +5,7 @@ pub mod bus;
 pub mod theme;
 
 use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align, Button, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, vec2};
@@ -28,6 +29,21 @@ pub fn open<A: eframe::App + 'static>(
         ..Default::default()
     };
     eframe::run_native(title, options, Box::new(|cc| Ok(Box::new(make(cc)))))
+}
+
+/// The folder that Dolphin's menu gave along, from the home folder on. For a
+/// file the folder that it is in.
+pub fn folder_argument(home: &Path) -> Option<PathBuf> {
+    inside(home, Path::new(&std::env::args_os().nth(1)?))
+}
+
+fn inside(home: &Path, path: &Path) -> Option<PathBuf> {
+    let part = path.strip_prefix(home).ok()?;
+    if part.components().any(|c| !matches!(c, Component::Normal(_))) {
+        return None;
+    }
+    // What is gone by now was most likely a file.
+    Some(if path.is_dir() { part.into() } else { part.parent()?.into() })
 }
 
 /// "30 Aralık 14.05" in local time.
@@ -66,10 +82,19 @@ pub struct Session {
 
 impl Session {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Session {
-        theme::install(&cc.egui_ctx);
-        theme::follow_desktop(cc.egui_ctx.clone());
         let bus = Bus::start(cc.egui_ctx.clone());
         bus.ask(Ask::Report);
+        Session::with(cc, bus)
+    }
+
+    /// A window that does not need the service.
+    pub fn alone(cc: &eframe::CreationContext<'_>) -> Session {
+        Session::with(cc, Bus::silent())
+    }
+
+    fn with(cc: &eframe::CreationContext<'_>, bus: Bus) -> Session {
+        theme::install(&cc.egui_ctx);
+        theme::follow_desktop(cc.egui_ctx.clone());
         Session { ctx: cc.egui_ctx.clone(), bus, report: None, job: None, own: None, notice: None, days: HashMap::new(), read: Instant::now() }
     }
 
@@ -237,6 +262,111 @@ pub const RESTART: (&str, &str, &str) = (
     "Yeniden başlat",
 );
 
+/// Work away from the window's thread, one piece after the other.
+pub struct Worker {
+    todo: std::sync::mpsc::Sender<Work>,
+    done: std::sync::mpsc::Receiver<(String, bool)>,
+    left: usize,
+}
+
+type Work = Box<dyn FnOnce() -> anyhow::Result<String> + Send>;
+
+/// A fault in one job must not leave the window waiting for ever.
+fn finish(job: Work) -> (String, bool) {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)) {
+        Ok(end) => end.map_or_else(|e| (format!("{e:#}"), true), |text| (text, false)),
+        Err(_) => ("Beklenmeyen bir hata oldu, işlem yarım kaldı".into(), true),
+    }
+}
+
+impl Worker {
+    pub fn new(ctx: egui::Context) -> Worker {
+        let (todo, work) = std::sync::mpsc::channel::<Work>();
+        let (tell, done) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for job in work {
+                let end = finish(job);
+                if tell.send(end).is_err() {
+                    break;
+                }
+                ctx.request_repaint();
+            }
+        });
+        Worker { todo, done, left: 0 }
+    }
+
+    /// An empty result says nothing in the window.
+    pub fn start(&mut self, s: &mut Session, what: &str, job: impl FnOnce() -> anyhow::Result<String> + Send + 'static) {
+        s.own = Some(what.into());
+        s.notice = None;
+        if self.todo.send(Box::new(job)).is_ok() {
+            self.left += 1;
+        }
+    }
+
+    pub fn busy(&self) -> bool {
+        self.left > 0
+    }
+
+    /// True when something ended.
+    pub fn listen(&mut self, s: &mut Session) -> bool {
+        let before = self.left;
+        while let Ok((text, bad)) = self.done.try_recv() {
+            self.left -= 1;
+            if !text.is_empty() {
+                s.notice = Some((text, bad));
+            }
+        }
+        if self.left == 0 && before > 0 {
+            s.own = None;
+        }
+        self.left != before
+    }
+}
+
+/// One of a few possibilities, side by side. The new one when it changes.
+pub fn choice<T: Copy + PartialEq>(ui: &mut Ui, now: Option<T>, all: &[(T, &str)]) -> Option<T> {
+    let p = palette(ui);
+    let mut new = None;
+    ui.horizontal_wrapped(|ui| {
+        for (value, name) in all {
+            let on = now == Some(*value);
+            let text = RichText::new(*name).color(if on { p.on_blue } else { p.text });
+            let button = Button::new(text).fill(if on { p.blue } else { p.field }).selected(on);
+            if ui.add(button).clicked() && !on {
+                new = Some(*value);
+            }
+        }
+    });
+    new
+}
+
+/// A switch with its name and what it does. True when it was pressed.
+pub fn switch(ui: &mut Ui, on: bool, enabled: bool, name: &str, about: &str) -> bool {
+    let p = palette(ui);
+    let mut pressed = false;
+    row(ui, |ui| {
+        let (rect, r) = ui.allocate_exact_size(vec2(44.0, 24.0), if enabled { Sense::click() } else { Sense::hover() });
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Switch, enabled, on, name));
+        let fill = if !enabled { p.line } else if on { p.blue } else { p.quiet };
+        ui.painter().rect_filled(rect, 12.0, fill);
+        let x = if on { rect.right() - 12.0 } else { rect.left() + 12.0 };
+        ui.painter().circle_filled(egui::pos2(x, rect.center().y), 9.0, if on && enabled { p.on_blue } else { p.ground });
+        if r.has_focus() {
+            ui.painter().rect_stroke(rect.expand(3.0), 15.0, Stroke::new(2.0, p.blue), egui::StrokeKind::Inside);
+        }
+        pressed = r.clicked();
+        ui.with_layout(Layout::top_down(Align::Min), |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.label(RichText::new(name).font(theme::strong(theme::BODY)));
+            if !about.is_empty() {
+                ui.add(egui::Label::new(RichText::new(about).color(p.quiet)).wrap());
+            }
+        });
+    });
+    pressed
+}
+
 /// One line of a list, filled from the right: first the button, last the name,
 /// which takes what is left. Only as high as its content.
 pub fn row(ui: &mut Ui, show: impl FnOnce(&mut Ui)) {
@@ -261,4 +391,23 @@ pub fn main_button(ui: &mut Ui, text: &str, enabled: bool) -> egui::Response {
     let p = palette(ui);
     let label = RichText::new(text).font(theme::strong(theme::BODY)).color(p.on_blue);
     ui.add_enabled(enabled, Button::new(label).fill(p.blue).stroke(Stroke::NONE))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_folders_of_the_home_folder_are_opened() {
+        let home = tempfile::tempdir().unwrap();
+        let (h, sub) = (home.path(), home.path().join("a/b"));
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("f"), "").unwrap();
+        assert_eq!(inside(h, &sub), Some("a/b".into()));
+        assert_eq!(inside(h, &sub.join("f")), Some("a/b".into()));
+        assert_eq!(inside(h, h), Some("".into()));
+        for bad in [h.join("../x"), h.join("a/../../x"), "/etc".into(), "a/b".into(), "--help".into()] {
+            assert_eq!(inside(h, &bad), None, "{bad:?}");
+        }
+    }
 }

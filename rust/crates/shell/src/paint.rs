@@ -9,6 +9,8 @@ use anyhow::{Context, Result};
 use resvg::tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, PixmapPaint, PremultipliedColorU8, Stroke, Transform};
 use resvg::usvg;
 
+use foxai_update_core::color::readable;
+
 pub type Rgb = u32;
 
 #[derive(Clone, Copy)]
@@ -22,8 +24,16 @@ pub struct Palette {
     pub fox: Rgb,
 }
 
-/// The same colours as in the other FoxAI windows.
-pub fn palette(dark: bool) -> Palette {
+/// The same colours as in the other FoxAI windows, with the user's accent.
+pub fn palette(dark: bool, accent: Option<Rgb>) -> Palette {
+    let mut p = base(dark);
+    if let Some(accent) = accent {
+        p.blue = readable(accent, p.ground);
+    }
+    p
+}
+
+fn base(dark: bool) -> Palette {
     if dark {
         Palette { ground: 0x151B22, field: 0x2A3542, line: 0x3B4857, text: 0xE8EDF2, quiet: 0xA3B1BF, blue: 0x6BB4F5, fox: 0xFF9A5C }
     } else {

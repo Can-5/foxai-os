@@ -52,6 +52,13 @@
     <message xml:lang="tr">Bir korumayı açmak için kimlik doğrulaması gerekiyor</message>
     <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults>
   </action>
+  <action id="org.foxai.update.privacy">
+    <description>Change what networks learn about this computer</description>
+    <description xml:lang="tr">Ağların bu bilgisayar hakkında ne öğrendiğini değiştir</description>
+    <message>Authentication is required to change network privacy for all users</message>
+    <message xml:lang="tr">Ağ gizliliğini bütün kullanıcılar için değiştirmek için kimlik doğrulaması gerekiyor</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+  </action>
   <action id="org.foxai.update.moment">
     <description>Record the state of the home folders</description>
     <description xml:lang="tr">Ev klasörlerinin durumunu kaydet</description>

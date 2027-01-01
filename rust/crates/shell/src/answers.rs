@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::apps::{self, App};
+use foxai_update_core::apps::{self, App};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Act {

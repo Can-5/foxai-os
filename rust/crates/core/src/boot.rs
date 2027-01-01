@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 
 use crate::deploy::{Cleaned, adapt_config, clean, register_running, write_entry};
-use crate::hardware::{self, Device};
+use crate::hardware::{self, Device, Seen};
 use crate::merge::{Change, changes};
 use crate::state::{Deployment, State, Status};
 use crate::system::*;
@@ -17,6 +17,9 @@ use crate::{accounts, bls, esp, fstab, recovery};
 const CHECKS: &str = "/etc/foxai-update/checks.d";
 /// Rebuilt by the system itself; the new root has its own.
 const GENERATED: [&str; 3] = ["etc/ld.so.cache", "etc/.updated", "etc/.pwd.lock"];
+
+/// The event of an update that proved healthy.
+pub const CONFIRMED: &str = "Sağlıklı, artık varsayılan";
 
 /// Runs at shutdown. Carries the user's changes over and chooses the staged
 /// system for exactly one boot.
@@ -218,7 +221,11 @@ pub fn boot_check(limit: Duration) -> Result<Verdict> {
     run("sync", &["-f", BOOT])?;
     state.set(&trial.id, Status::Good, None)?;
     recovery::refresh(&sys, &state, &trial.id)?;
-    state.log(now(), &trial.id, "Sağlıklı, artık varsayılan");
+    state.log(now(), &trial.id, CONFIRMED);
+    for note in Seen::with(hardware::scan()).missing_from(&trial.seen) {
+        state.note(&trial.id, &note);
+        state.log(now(), &trial.id, note);
+    }
     // The system is good either way; an old boot loader still starts it.
     match esp::update() {
         Ok(0) => {}

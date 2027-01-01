@@ -24,6 +24,7 @@ pub enum Ask {
     Driver(&'static str),
     Key,
     Protect(&'static str),
+    Privacy(&'static str),
     TakeMoment,
     /// Zero: all.
     ForgetMoment(u64),
@@ -93,6 +94,11 @@ impl Bus {
         Bus { ask, tell: told }
     }
 
+    /// For windows that have nothing to ask the service.
+    pub fn silent() -> Bus {
+        Bus { ask: channel().0, tell: channel().1 }
+    }
+
     pub fn ask(&self, ask: Ask) {
         let _ = self.ask.send(ask);
     }
@@ -124,6 +130,7 @@ fn call(bus: &Connection, ask: Ask) -> zbus::Result<()> {
         Ask::Driver(name) => service!("SetDriver", &(name,)),
         Ask::Key => service!("EnrollKey", &()),
         Ask::Protect(name) => service!("Protect", &(name,)),
+        Ask::Privacy(name) => service!("SetPrivacy", &(name,)),
         Ask::TakeMoment => service!("TakeMoment", &()),
         Ask::ForgetMoment(m) => service!("ForgetMoment", &(m,)),
         Ask::KeepHistory(on) => service!("KeepHistory", &(on,)),

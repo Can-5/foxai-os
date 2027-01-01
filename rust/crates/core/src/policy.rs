@@ -18,6 +18,8 @@ pub const MAX_PAUSE_DAYS: u64 = 35;
 pub enum Mode {
     /// Look and tell, change nothing.
     Notify,
+    /// Prepare only when a security update waits.
+    Security,
     /// Also prepare the update. It is tried at the next restart, which the
     /// user decides on.
     Prepare,
@@ -25,16 +27,17 @@ pub enum Mode {
 }
 
 impl Mode {
-    pub const ALL: [(Mode, &str, &str); 3] = [
+    pub const ALL: [(Mode, &str, &str); 4] = [
         (Mode::Notify, "bildir", "Yalnızca haber ver"),
-        (Mode::Prepare, "hazirla", "Arka planda hazırla"),
+        (Mode::Security, "guvenlik", "Güvenlik güncellemesi çıkınca arka planda hazırla"),
+        (Mode::Prepare, "hazirla", "Her güncellemeyi arka planda hazırla"),
         (Mode::Off, "kapali", "Kendiliğinden bir şey yapma"),
     ];
 
     pub fn parse(name: &str) -> Result<Mode> {
         match Mode::ALL.iter().find(|(_, n, _)| *n == name) {
             Some((mode, ..)) => Ok(*mode),
-            None => bail!("'{name}' diye bir kip yok (bildir, hazirla, kapali)"),
+            None => bail!("'{name}' diye bir kip yok (bildir, guvenlik, hazirla, kapali)"),
         }
     }
 
@@ -78,6 +81,11 @@ impl Policy {
         }
         self.paused_until = if days == 0 { 0 } else { now() + days * DAY };
         Ok(())
+    }
+
+    /// Whether waiting updates, `security` of them urgent, are prepared unasked.
+    pub fn prepares(&self, security: usize) -> bool {
+        !self.paused() && (self.mode == Mode::Prepare || self.mode == Mode::Security && security > 0)
     }
 
     pub fn paused(&self) -> bool {
@@ -151,6 +159,15 @@ mod tests {
         assert!(p.paused());
         p.pause(0).unwrap();
         assert!(!p.paused());
+    }
+
+    #[test]
+    fn only_security_updates_when_asked_so() {
+        let mut p = Policy { mode: Mode::Security, paused_until: 0 };
+        assert!(!p.prepares(0) && p.prepares(1));
+        p.pause(1).unwrap();
+        assert!(!p.prepares(1));
+        assert!(!Policy::default().prepares(1));
     }
 
     #[test]

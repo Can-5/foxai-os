@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#191524"/>
+      <stop offset="1" stop-color="#0D0A14"/>
+    </linearGradient>
+    <linearGradient id="fox" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF8A3D"/>
+      <stop offset="1" stop-color="#FF4D6D"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#bg)"/>
+  <rect x="17.5" y="17.5" width="477" height="477" rx="114.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.07" stroke-width="3"/>
+  <!-- A shield with the ears of the fox -->
+  <path d="M 122 96 L 206 146 H 306 L 390 96 V 262 C 390 340, 330 392, 256 424 C 182 392, 122 340, 122 262 Z" fill="url(#fox)" stroke="url(#fox)" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M 194 262 L 240 308 L 322 220" fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

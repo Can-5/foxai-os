@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Service
+MimeType=image/jpeg;image/png;image/webp;
+X-KDE-MinNumberOfUrls=1
+X-KDE-Protocols=file
+Actions=clean;
+
+[Desktop Action clean]
+Name=Remove place and camera (new copy)
+Name[tr]=Yer bilgisini sil (yeni kopya)
+Icon=org.foxai.Privacy
+Exec=foxai-privacy %F

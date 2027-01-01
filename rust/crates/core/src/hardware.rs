@@ -312,24 +312,69 @@ pub struct Surroundings {
     pub printers: Vec<String>,
 }
 
+/// How the computer sleeps, if it can.
+fn sleep(sys: &Path) -> Option<String> {
+    let kind = fs::read_to_string(sys.join("power/mem_sleep")).ok()?;
+    let chosen = kind.split('[').nth(1)?.split(']').next()?;
+    Some(if chosen == "deep" { "derin uyku (S3)" } else { "hafif uyku (s2idle)" }.to_string())
+}
+
+/// Connected screens by the name of their socket.
+fn screens(sys: &Path) -> Vec<String> {
+    folders(&sys.join("class/drm"))
+        .into_iter()
+        .filter(|c| fs::read_to_string(c.join("status")).is_ok_and(|s| s.trim() == "connected"))
+        .filter_map(|c| Some(c.file_name()?.to_str()?.split_once('-')?.1.to_string()))
+        .collect()
+}
+
+/// What works besides the vital devices, to compare before and after an update.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seen {
+    pub devices: Vec<Device>,
+    pub sleep: Option<String>,
+    pub screens: usize,
+}
+
+impl Seen {
+    pub fn with(devices: Vec<Device>) -> Seen {
+        let sys = Path::new(SYS);
+        Seen { devices, sleep: sleep(sys), screens: screens(sys).len() }
+    }
+
+    /// What was there `before` and is not now, one sentence each.
+    pub fn missing_from(&self, before: &Seen) -> Vec<String> {
+        let mut out = Vec::new();
+        let gone = dropped(&before.devices, &self.devices);
+        if !gone.is_empty() {
+            out.push(format!("Güncellemeden sonra sürücüsüz kaldı: {}", names(&gone.iter().collect::<Vec<_>>())));
+        }
+        match (&before.sleep, &self.sleep) {
+            (Some(old), None) => out.push(format!("Güncellemeden önce {old} vardı, bu kernel uyuyamıyor")),
+            (Some(old), Some(new)) if old != new => out.push(format!("Uyku kipi değişti: {old} yerine {new}")),
+            _ => {}
+        }
+        if self.screens < before.screens {
+            out.push(format!(
+                "Hazırlanırken {} ekran bağlıydı, şimdi {}. Ekranı siz çıkarmadıysanız önceki sisteme dönebilirsiniz",
+                before.screens, self.screens
+            ));
+        }
+        out
+    }
+}
+
 pub fn surroundings() -> Surroundings {
     let sys = Path::new(SYS);
     let read = |p: &str| fs::read_to_string(sys.join(p)).unwrap_or_default().trim().to_string();
     let number = |p: &str| read(p).parse().unwrap_or(0);
-    let kind = read("power/mem_sleep");
-    let chosen = kind.split('[').nth(1).and_then(|t| t.split(']').next());
-    let screens = folders(&sys.join("class/drm"))
-        .into_iter()
-        .filter(|c| fs::read_to_string(c.join("status")).is_ok_and(|s| s.trim() == "connected"))
-        .filter_map(|c| Some(c.file_name()?.to_str()?.split_once('-')?.1.to_string()))
-        .collect();
     let printers = crate::system::run("lpstat", &["-e"]).unwrap_or_default();
     Surroundings {
-        sleep: chosen.map(|c| if c == "deep" { "derin uyku (S3)" } else { "hafif uyku (s2idle)" }.to_string()),
+        sleep: sleep(sys),
         slept: number("power/suspend_stats/success"),
         sleep_failed: number("power/suspend_stats/fail"),
         sleep_culprit: Some(read("power/suspend_stats/last_failed_dev")).filter(|d| !d.is_empty()),
-        screens,
+        screens: screens(sys),
         printers: printers.lines().map(clean).filter(|l| !l.is_empty()).collect(),
     }
 }
@@ -425,5 +470,17 @@ mod tests {
     fn unknown_ids_have_a_name_too() {
         assert_eq!(listed_name("", "abcd", "0001"), "Bilinmeyen aygıt abcd:0001");
         assert_eq!(listed_name("1022  Advanced Micro Devices, Inc. [AMD]\n", "1022", "0001"), "AMD 0001");
+    }
+
+    #[test]
+    fn what_an_update_takes_away_is_told() {
+        let sound = |driver| Device { path: "pci/a".into(), ..device(Kind::Sound, "pci:x", driver) };
+        let seen = |driver, sleep: Option<&str>, screens| Seen { devices: vec![sound(driver)], sleep: sleep.map(String::from), screens };
+        let before = seen(Some("snd"), Some("derin uyku (S3)"), 2);
+        assert!(before.missing_from(&before).is_empty());
+        // Nothing was written down by an older version, and more is no loss.
+        assert!(before.missing_from(&Seen::default()).is_empty());
+        let after = seen(None, None, 1).missing_from(&before);
+        assert_eq!(after.len(), 3, "{after:?}");
     }
 }

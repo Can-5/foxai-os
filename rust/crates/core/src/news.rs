@@ -74,10 +74,12 @@ mod tests {
                 wish: None,
                 devices: vec![],
                 notes: vec![],
+                seen: Default::default(),
             })
             .collect();
         Report {
             key: Default::default(),
+            upstream: Default::default(),
             kernel: String::new(),
             channel: String::new(),
             policy: Policy::default(),

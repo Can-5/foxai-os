@@ -3,22 +3,24 @@
 //! happens.
 
 mod answers;
-mod apps;
 mod bus;
 mod launch;
 mod paint;
+mod time;
 mod view;
 mod windows;
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use foxai_update_core::usage;
+use foxai_update_core::dock::{self, Dock as Settings};
 use foxai_update_core::state::{State, Status};
 use smithay_client_toolkit::activation::{ActivationHandler, ActivationState, RequestData};
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, Region};
@@ -42,9 +44,11 @@ use smithay_client_toolkit::shell::wlr_layer::{
 use smithay_client_toolkit::shm::{Shm, ShmHandler, slot::SlotPool};
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
 
-use apps::App;
+use foxai_update_core::apps::{self, App};
 use paint::{Canvas, Fonts, Icons};
-use view::{Choice, Dock, Grid, Item, Menu};
+use view::{Badge, Choice, Dock, Grid, Item, Menu};
+use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notification_v1::ExtIdleNotificationV1;
+use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notifier_v1::ExtIdleNotifierV1;
 
 const UPDATE_STATE: &str = "/var/lib/foxai-update/state.json";
 /// Shown until the user changes the dock.
@@ -69,6 +73,10 @@ struct DockPanel {
     output: wl_output::WlOutput,
     panel: Panel,
     dock: Dock,
+    /// Shown. Always true unless the dock hides.
+    out: bool,
+    /// The pointer is on it.
+    used: bool,
 }
 
 pub struct Shell {
@@ -85,8 +93,14 @@ pub struct Shell {
     exit: bool,
 
     docks: Vec<DockPanel>,
-    /// A dock on each screen, or only on the first.
-    everywhere: bool,
+    set: Settings,
+    badges: HashMap<String, Badge>,
+    /// Who reported them.
+    reporters: Vec<(String, String)>,
+    clock: time::Clock,
+    notifier: Option<ExtIdleNotifierV1>,
+    idle: Option<ExtIdleNotificationV1>,
+    minutes: u32,
     launcher_panel: Option<Panel>,
     menu_panel: Option<Panel>,
     grid: Grid,
@@ -104,6 +118,7 @@ pub struct Shell {
     icons: Icons,
     fonts: Fonts,
     dark: bool,
+    accent: Option<paint::Rgb>,
     update_waiting: bool,
     update_seen: Option<std::time::SystemTime>,
 
@@ -150,12 +165,25 @@ fn run() -> Result<()> {
     let (tell, told) = channel::channel();
     let _name = bus::serve(tell.clone()).context("FoxAI Shell zaten çalışıyor olabilir")?;
     bus::follow_desktop(tell.clone());
+    bus::follow_programs(tell.clone());
     handle
         .insert_source(told, |event, (), shell| {
             if let channel::Event::Msg(call) = event {
                 match call {
                     bus::Call::Toggle => shell.toggle_launcher(None),
                     bus::Call::Dark(dark) => shell.set_dark(dark),
+                    bus::Call::Accent(accent) => {
+                        shell.accent = accent;
+                        shell.everything_stale();
+                    }
+                    bus::Call::Reload => shell.reload(),
+                    bus::Call::ForgetTimes => time::forget(&mut shell.clock, Instant::now()),
+                    bus::Call::Locked(locked) => {
+                        shell.clock.lock(locked, Instant::now());
+                        shell.count_front();
+                    }
+                    bus::Call::Badge(from, app, badge) => shell.set_badge(from, app, badge),
+                    bus::Call::Gone(name) => shell.forget_badges(&name),
                     bus::Call::Files(search, paths) => shell.files_found(search, &paths),
                 }
             }
@@ -164,6 +192,14 @@ fn run() -> Result<()> {
     handle
         .insert_source(Timer::immediate(), |_, (), shell| {
             shell.look_for_update();
+            shell.minutes += 1;
+            if shell.minutes.is_multiple_of(5) && shell.set.count {
+                shell.clock.save(Instant::now());
+            }
+            // Soon after the start and then daily, also when nothing is counted.
+            if shell.minutes % (24 * 60) == 2 {
+                time::forget_old();
+            }
             TimeoutAction::ToDuration(Duration::from_secs(60))
         })
         .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -185,7 +221,13 @@ fn run() -> Result<()> {
         loop_handle: handle,
         exit: false,
         docks: vec![],
-        everywhere: !one_screen_file().exists(),
+        set: Settings::load(),
+        badges: HashMap::new(),
+        reporters: vec![],
+        clock: time::Clock::default(),
+        notifier: time::bind(&globals, &qh),
+        idle: None,
+        minutes: 0,
         launcher_panel: None,
         menu_panel: None,
         grid: Grid::default(),
@@ -200,6 +242,7 @@ fn run() -> Result<()> {
         folders,
         fonts: Fonts::load()?,
         dark: true,
+        accent: None,
         update_waiting: false,
         update_seen: None,
         keyboard: None,
@@ -263,18 +306,8 @@ impl Panel {
     }
 }
 
-fn config() -> PathBuf {
-    let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
-    base.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")).join("foxai-shell")
-}
-
 fn pins_file() -> PathBuf {
-    config().join("dock")
-}
-
-/// Exists when the dock should be on one screen only.
-fn one_screen_file() -> PathBuf {
-    config().join("tek-ekran")
+    dock::folder().join("dock")
 }
 
 fn read_pins() -> Vec<String> {
@@ -286,7 +319,7 @@ fn read_pins() -> Vec<String> {
 
 impl Shell {
     fn colors(&self) -> paint::Palette {
-        paint::palette(self.dark)
+        paint::palette(self.dark, self.accent)
     }
 
     fn set_dark(&mut self, dark: bool) {
@@ -324,26 +357,141 @@ impl Shell {
     pub fn windows_changed(&mut self) {
         for d in &mut self.docks {
             let room = size_of(&self.outputs, &d.output).map_or(1280, |s| s.0);
-            d.dock.build(&self.apps, &self.pins, &self.windows, self.update_waiting, room);
-            d.panel.resize((d.dock.width, view::DOCK_HEIGHT));
+            d.dock.icon = self.set.icon;
+            d.dock.build(&self.apps, &self.pins, &self.windows, &self.badges, self.update_waiting, room);
+            d.panel.resize((d.dock.width, view::dock_height(self.set.icon)));
+        }
+        self.count_front();
+    }
+
+    /// Tells the clock which program is in front now.
+    fn count_front(&mut self) {
+        if !self.set.count {
+            return;
+        }
+        let front = self.windows.iter().find(|w| w.shown() && w.active());
+        let id = front.map(|w| apps::of_window(&self.apps, &w.app_id).map_or(usage::OTHER, |a| a.id.as_str()));
+        self.clock.front(id, Instant::now());
+    }
+
+    /// Counting needs to know when nobody is there; without it nothing is asked.
+    fn watch_idle(&mut self) {
+        match (&self.idle, &self.notifier, &self.seat) {
+            (None, Some(n), Some(seat)) if self.set.count => self.idle = Some(time::watch(n, seat, &self.qh)),
+            (Some(i), ..) if !self.set.count => {
+                i.destroy();
+                self.idle = None;
+            }
+            _ => {}
+        }
+    }
+
+    fn reload(&mut self) {
+        let counted = self.set.count;
+        self.set = Settings::load();
+        // Deleting and then switching off must not leave a new file.
+        if counted && (self.set.count || !usage::days(&usage::folder()).is_empty()) {
+            self.clock.save(Instant::now());
+        }
+        if !self.set.count {
+            self.clock = time::Clock::default();
+        }
+        self.watch_idle();
+        self.settings_changed();
+    }
+
+    fn settings_changed(&mut self) {
+        let zone = self.zone();
+        for d in &mut self.docks {
+            d.panel.layer.set_exclusive_zone(zone);
+            // The next picture carries it to KWin.
+            d.out = true;
+        }
+        self.place_docks();
+        self.hide_later();
+    }
+
+    /// What windows leave free for the dock.
+    fn zone(&self) -> i32 {
+        if self.set.hide { 0 } else { view::dock_zone(self.set.icon) }
+    }
+
+    /// Distance to the lower edge for what opens above a dock that takes no room.
+    fn above(&self) -> i32 {
+        if self.set.hide { view::dock_zone(self.set.icon) } else { 0 }
+    }
+
+    fn save_settings(&self) {
+        if let Err(e) = self.set.save() {
+            eprintln!("Dock ayarı kaydedilemedi: {e:#}");
+        }
+    }
+
+    /// Lets unused docks go in a moment.
+    fn hide_later(&mut self) {
+        if !self.set.hide {
+            return;
+        }
+        let timer = Timer::from_duration(Duration::from_millis(700));
+        let done = self.loop_handle.insert_source(timer, |_, (), shell| {
+            let busy = shell.menu_panel.is_some() || !shell.set.hide;
+            for d in shell.docks.iter_mut().filter(|d| d.out && !d.used && !busy) {
+                d.out = false;
+                d.panel.stale = true;
+            }
+            TimeoutAction::Drop
+        });
+        if let Err(e) = done {
+            eprintln!("Dock gizlenemedi: {e}");
+        }
+    }
+
+    fn set_badge(&mut self, from: String, app: String, badge: Badge) {
+        // Any program of the session can say this, as often as it likes.
+        const MOST: usize = 64;
+        let app = apps::of_window(&self.apps, &app).map_or(app, |a| a.id.clone());
+        self.reporters.retain(|(_, a)| *a != app);
+        if badge == Badge::default() {
+            if self.badges.remove(&app).is_none() {
+                return;
+            }
+        } else if self.badges.get(&app) == Some(&badge) {
+            self.reporters.push((from, app));
+            return;
+        } else if self.badges.len() < MOST || self.badges.contains_key(&app) {
+            self.badges.insert(app.clone(), badge);
+            self.reporters.push((from, app));
+        }
+        self.windows_changed();
+    }
+
+    /// A program that ends has nothing to report any more.
+    fn forget_badges(&mut self, from: &str) {
+        let before = self.badges.len();
+        for (_, app) in self.reporters.extract_if(.., |(f, _)| f == from) {
+            self.badges.remove(&app);
+        }
+        if self.badges.len() != before {
+            self.windows_changed();
         }
     }
 
     /// One dock for each screen that should have one, and none for others.
     fn place_docks(&mut self) {
         let all: Vec<_> = self.outputs.outputs().filter(|o| size_of(&self.outputs, o).is_some()).collect();
-        let wanted = if self.everywhere { &all[..] } else { &all[..all.len().min(1)] };
+        let wanted = if self.set.everywhere { &all[..] } else { &all[..all.len().min(1)] };
         self.docks.retain(|d| wanted.contains(&d.output));
         for output in wanted {
             if self.docks.iter().any(|d| d.output == *output) {
                 continue;
             }
-            match Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Top, "dock", (360, view::DOCK_HEIGHT), Some(output)) {
+            match Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Top, "dock", (360, view::dock_height(self.set.icon)), Some(output)) {
                 Ok(panel) => {
                     panel.layer.set_anchor(Anchor::BOTTOM);
-                    panel.layer.set_exclusive_zone(view::DOCK_ZONE);
+                    panel.layer.set_exclusive_zone(self.zone());
                     panel.layer.commit();
-                    self.docks.push(DockPanel { output: output.clone(), panel, dock: Dock::default() });
+                    self.docks.push(DockPanel { output: output.clone(), panel, dock: Dock::default(), out: true, used: false });
+                    self.hide_later();
                 }
                 Err(e) => eprintln!("Dock açılamadı: {e:#}"),
             }
@@ -382,7 +530,7 @@ impl Shell {
         match Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Overlay, "launcher", size, on.as_ref()) {
             Ok(p) => {
                 p.layer.set_anchor(Anchor::BOTTOM);
-                p.layer.set_margin(0, 0, 12, 0);
+                p.layer.set_margin(0, 0, 12 + self.above(), 0);
                 p.layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
                 p.layer.commit();
                 self.launcher_panel = Some(p);
@@ -395,7 +543,7 @@ impl Shell {
         self.launcher_panel = None;
         self.menu_panel = None;
         let Some(d) = self.docks.get(on) else { return };
-        let Some(menu) = Menu::of(&d.dock, item, &self.windows, &self.fonts, self.everywhere) else { return };
+        let Some(menu) = Menu::of(&d.dock, item, &self.windows, &self.apps, &self.fonts, &self.set) else { return };
         let size = menu.size();
         let screen = size_of(&self.outputs, &d.output).map_or(1280, |s| s.0) as f32;
         let middle = (screen - d.dock.width as f32) / 2.0 + d.dock.middle(item);
@@ -404,7 +552,7 @@ impl Shell {
         match Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Overlay, "menu", size, Some(&d.output)) {
             Ok(p) => {
                 p.layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT);
-                p.layer.set_margin(0, 0, 4, x as i32);
+                p.layer.set_margin(0, 0, 4 + self.above(), x as i32);
                 p.layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
                 p.layer.commit();
                 self.menu_panel = Some(p);
@@ -469,6 +617,7 @@ impl Shell {
 
     fn choose(&mut self, choice: Choice) {
         self.menu_panel = None;
+        self.hide_later();
         match choice {
             Choice::Window(i) => {
                 if let Some(w) = self.menu.windows.get(i).and_then(|id| self.windows.iter().find(|w| &w.handle == id)) {
@@ -487,13 +636,24 @@ impl Shell {
                 self.windows_changed();
             }
             Choice::Screens => {
-                self.everywhere = !self.everywhere;
-                let file = one_screen_file();
-                let done = if self.everywhere { fs::remove_file(&file).map_err(Into::into) } else { foxai_update_core::state::write_atomic(&file, b"") };
-                if let Err(e) = done {
-                    eprintln!("Dock ayarı kaydedilemedi: {e:#}");
-                }
+                self.set.everywhere = !self.set.everywhere;
+                self.save_settings();
                 self.place_docks();
+            }
+            Choice::Hide => {
+                self.set.hide = !self.set.hide;
+                self.save_settings();
+                self.settings_changed();
+            }
+            Choice::Style => self.start_id(view::STYLE),
+            Choice::Action(i) => {
+                let app = self.apps.iter().find(|a| a.id == self.menu.app);
+                if let Some(mut app) = app.cloned()
+                    && let Some((_, command)) = app.actions.get(i)
+                {
+                    app.command = command.clone();
+                    self.start(app);
+                }
             }
             Choice::Close => {
                 for w in self.windows.iter().filter(|w| self.menu.windows.contains(&w.handle)) {
@@ -557,6 +717,7 @@ impl Shell {
         if event.keysym == Keysym::Escape {
             self.launcher_panel = None;
             self.menu_panel = None;
+            self.hide_later();
             return;
         }
         if let Some(panel) = &mut self.menu_panel {
@@ -617,10 +778,14 @@ impl Shell {
                 continue;
             }
             let Some(mut c) = Canvas::new(p.size.0, p.size.1, p.scale) else { continue };
-            d.dock.draw(&mut c, &self.fonts, &mut self.icons, colors);
-            // Clicks beside the bar belong to the window behind it.
+            // Clicks beside the bar belong to the window behind it. A hidden
+            // dock keeps a strip at the edge, which brings it back.
+            let free = if d.out { view::BAR_TOP } else { p.size.1.saturating_sub(3) };
+            if d.out {
+                d.dock.draw(&mut c, &self.fonts, &mut self.icons, colors);
+            }
             let region = Region::new(&self.compositor)?;
-            region.add(0, view::BAR_TOP as i32, p.size.0 as i32, (view::DOCK_HEIGHT - view::BAR_TOP) as i32);
+            region.add(0, free as i32, p.size.0 as i32, (p.size.1 - free) as i32);
             p.layer.wl_surface().set_input_region(Some(region.wl_region()));
             p.present(&c)?;
         }
@@ -726,6 +891,7 @@ impl SeatHandler for Shell {
             }
         }
         self.seat = Some(seat);
+        self.watch_idle();
     }
     fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, what: Capability) {
         if what == Capability::Keyboard
@@ -757,6 +923,7 @@ impl KeyboardHandler for Shell {
         }
         if is(&self.menu_panel) {
             self.menu_panel = None;
+            self.hide_later();
         }
     }
     fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, serial: u32, event: KeyEvent) {
@@ -783,10 +950,16 @@ impl PointerHandler for Shell {
                     if let Some((_, Some(shape))) = &self.pointer {
                         shape.set_shape(serial, Shape::Default);
                     }
+                    if let Some(d) = on_dock.and_then(|i| self.docks.get_mut(i)) {
+                        d.used = true;
+                        d.panel.stale |= !std::mem::replace(&mut d.out, true);
+                    }
                 }
                 PointerEventKind::Leave { .. } => {
                     if let Some(d) = on_dock.and_then(|i| self.docks.get_mut(i)) {
                         d.panel.stale |= d.dock.point(None);
+                        d.used = false;
+                        self.hide_later();
                     }
                 }
                 PointerEventKind::Press { button, serial, .. } => {

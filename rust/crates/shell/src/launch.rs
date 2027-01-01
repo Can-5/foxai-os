@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::apps::App;
+use foxai_update_core::apps::App;
 
 pub fn start(app: &App, token: Option<&str>) {
     let mut command = Command::new("systemd-run");

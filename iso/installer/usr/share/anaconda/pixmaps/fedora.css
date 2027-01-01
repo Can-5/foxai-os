@@ -1,37 +1,120 @@
-/* Anaconda gtk style overrides for FoxAI OS */
+/* The look of the FoxAI OS installer. Loaded after Anaconda's own style.
+ * Light ground, because Anaconda fixes some of its text to black. */
 
-/* vendor-specific colors */
-@define-color fedora #14304c;
+@define-color ground #F7F9FB;
+@define-color field #FFFFFF;
+@define-color line #C9D4DF;
+@define-color ink #1B2733;
+@define-color quiet #546373;
+@define-color blue #146BC0;
+@define-color fox #F08A4B;
+@define-color night #14202C;
 
-/* logo and sidebar classes */
+window, dialog, .background { background-color: @ground; color: @ink; }
 
-/* The sidebar consists of three parts: a background, a logo, and a product logo,
- * rendered in that order. The product logo is empty by default and is intended
- * to be overridden by a stylesheet in product.img.
- */
+/* The side: logo above, the trail climbing below it. */
 .logo-sidebar {
+    background-color: @night;
     background-image: url('/usr/share/anaconda/pixmaps/sidebar-bg.png');
-    background-color: @fedora;
+    background-size: 100% 100%;
     background-repeat: no-repeat;
 }
-
-/* Add a logo to the sidebar */
 .logo {
     background-image: url('/usr/share/anaconda/pixmaps/sidebar-logo.png');
     background-position: 50% 20px;
+    background-size: auto;
     background-repeat: no-repeat;
     background-color: transparent;
 }
+.product-logo { background-image: none; background-color: transparent; }
 
-/* This is a placeholder to be filled by a product-specific logo. */
-.product-logo {
-    background-image: none;
-    background-color: transparent;
+/* Installing: the page is empty but for one bar, so the trail fills it. */
+AnacondaStandaloneWindow box.background {
+    background-color: @ground;
+    background-image: url('/usr/share/anaconda/pixmaps/page-bg.png');
+    background-position: 0 100%;
+    background-size: 100% auto;
+    background-repeat: no-repeat;
 }
+
+AnacondaHubWindow viewport, AnacondaHubWindow scrolledwindow { background-color: transparent; border: none; }
 
 AnacondaSpokeWindow #nav-box {
-    background-color: @fedora;
-    background-image: url('/usr/share/anaconda/pixmaps/topbar-bg.png');
-    background-repeat: repeat;
+    background-color: @night;
+    background-image: none;
     color: white;
 }
+
+#anaconda-name-label { font-size: 15pt; font-weight: 600; }
+#anaconda-distro-label { font-size: 11pt; }
+AnacondaHubWindow #anaconda-distro-label,
+AnacondaStandaloneWindow #anaconda-distro-label { color: @quiet; }
+
+AnacondaLayoutIndicator { background: @field; border: 1px solid @line; border-radius: 6px; }
+AnacondaLayoutIndicator > box { margin: 2px 6px; }
+
+/* One step of the overview. */
+AnacondaSpokeSelector {
+    background-color: @field;
+    border: 1px solid @line;
+    border-radius: 8px;
+}
+AnacondaSpokeSelector > grid { margin: 10px 14px; }
+AnacondaSpokeSelector:hover { border-color: @quiet; }
+AnacondaSpokeSelector:focus { border-color: @blue; box-shadow: inset 0 0 0 1px @blue; }
+#anaconda-spoke-selector-title { font-size: 12pt; font-weight: 600; }
+#anaconda-spoke-selector-status { font-size: 10pt; font-style: normal; color: @quiet; }
+#anaconda-spoke-selector-status:indeterminate { color: #B3261E; }
+
+button {
+    background-image: none;
+    background-color: @field;
+    color: @ink;
+    border: 1px solid #8D9BA9;
+    border-radius: 6px;
+    box-shadow: none;
+    text-shadow: none;
+    -gtk-icon-shadow: none;
+    min-height: 22px;
+    padding: 5px 16px;
+}
+button:hover { border-color: @quiet; background-color: #EEF3F8; }
+button:active, button:checked { background-color: #DDE8F3; border-color: @blue; }
+button:focus { outline: 2px solid @blue; outline-offset: -4px; }
+button:disabled { background-color: transparent; border-color: @line; color: #7A8896; }
+button.suggested-action, AnacondaSpokeWindow #nav-box button {
+    background-color: @blue;
+    border-color: @blue;
+    color: white;
+}
+button.suggested-action:hover, AnacondaSpokeWindow #nav-box button:hover { background-color: #0F5BA5; }
+button.suggested-action:focus, AnacondaSpokeWindow #nav-box button:focus { outline-color: white; }
+button.suggested-action:disabled { background-color: #D5DEE7; border-color: #D5DEE7; color: #546373; }
+button.destructive-action { background-color: #B3261E; border-color: #B3261E; color: white; }
+
+entry {
+    background-color: @field;
+    background-image: none;
+    color: @ink;
+    border: 1px solid #8D9BA9;
+    border-radius: 6px;
+    box-shadow: none;
+    min-height: 24px;
+    padding: 4px 10px;
+}
+entry:focus { border-color: @blue; box-shadow: inset 0 0 0 1px @blue; }
+entry:disabled { background-color: transparent; color: @quiet; }
+
+check, radio { background-image: none; background-color: @field; border: 1px solid #6B7A89; box-shadow: none; }
+check:checked, radio:checked, check:indeterminate { background-color: @blue; border-color: @blue; color: white; }
+
+treeview.view:selected, row:selected, list row:selected { background-color: @blue; color: white; }
+
+/* The trail again: as far as the installation has come. */
+progressbar trough { min-height: 8px; border: none; border-radius: 4px; background-color: #DCE4EC; background-image: none; }
+progressbar progress { min-height: 8px; border: none; border-radius: 4px; background-color: @fox; background-image: none; }
+
+infobar box, infobar.info box, infobar.warning box { background-color: #FFF1E6; }
+infobar.info label, infobar.warning label { color: #5C2A0C; }
+infobar.error box { background-color: #FBE4E2; }
+infobar.error label { color: #7D1712; }

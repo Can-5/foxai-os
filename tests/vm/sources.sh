@@ -14,6 +14,7 @@ T="$HOME/.cache/foxai-os-iso/tools"; CREATEREPO="$(command -v createrepo_c || ec
 for r in own other; do LD_LIBRARY_PATH="$T/usr/lib64" "$CREATEREPO" --quiet "$W/$r"; done
 make old foxai-deneme 1 ""
 vm load installed; vm start; vm wait
+kernel="$(in_vm uname -r)"; own="$(in_vm 'rpm -q --qf "%{VERSION}" foxai-update')"
 tar -C "$W" -cf - own other old | in_vm 'tar -C /opt -xf -'
 in_vm 'dnf5 -y install tree >/dev/null 2>&1; rpm -i --nosignature /opt/old/noarch/foxai-deneme-1-1.noarch.rpm
 sed -i "s|^baseurl=.*|baseurl=file:///opt/own|; s|gpgcheck=1|gpgcheck=0|" /etc/yum.repos.d/foxai.repo
@@ -28,6 +29,6 @@ in_vm 'foxai-update hazirla 2>&1' | tail -3 | sed 's/^/    /'
 is "FoxAI deposu yokken Fedora güncellemeleri hazır" 1 "$(staged)"
 restart
 is "sistem sağlıklı" 1 "$(in_vm 'foxai-update durum' | grep -c '^\*.*sağlıklı')"
-is "başka depo foxai-update'i değiştiremedi" 0.2.0 "$(in_vm 'rpm -q --qf "%{VERSION}" foxai-update')"
-is "Fedora paketleri güncellendi" 7.3.11-300.fc45.x86_64 "$(in_vm uname -r)"
+is "başka depo foxai-update'i değiştiremedi" "$own" "$(in_vm 'rpm -q --qf "%{VERSION}" foxai-update')"
+is "Fedora paketleri güncellendi" 1 "$([ "$(in_vm uname -r)" != "$kernel" ] && echo 1 || echo "0 ($kernel)")"
 finish

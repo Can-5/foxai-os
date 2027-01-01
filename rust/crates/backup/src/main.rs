@@ -51,10 +51,12 @@ impl App {
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
         let name = foxai_update_core::system::run("id", &["-un"]).unwrap_or_default().trim().to_string();
         let person = Person { name, home };
+        let mut files = Files::new(person.clone());
+        files.open(foxai_ui::folder_argument(&person.home).unwrap_or_default());
         App {
             session: Session::new(cc),
             page: Page::Files,
-            files: Files::new(person.clone()),
+            files,
             outside: Outside::new(person),
             forget: false,
         }

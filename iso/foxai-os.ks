@@ -17,6 +17,10 @@ foxai-driver
 foxai-security
 foxai-backup
 foxai-storage
+foxai-style
+foxai-privacy
+foxai-time
+foxai-welcome
 foxai-shell
 foxai-store
 # Evrak, Tutanak, Buyur and the others. It recommends them, so each can go.
@@ -31,7 +35,7 @@ generic-logos
 # It can change the running system behind the update's back.
 -PackageKit
 -PackageKit-command-not-found
-# FoxAI Hello and the dock greet instead; this one took 500 MB at first start.
+# FoxAI Welcome greets instead; this one took 500 MB at first start.
 -plasma-welcome
 -plasma-welcome-fedora
 # The same power profiles as tuned with its bridge, in 2 MB instead of 42.

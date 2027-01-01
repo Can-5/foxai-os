@@ -13,6 +13,8 @@ is() { if [ "$2" = "$3" ]; then echo "  PASS: $1"; else echo "  FAIL: $1 (beklen
 has() { case "$3" in *"$2"*) echo "  PASS: $1";; *) echo "  FAIL: $1 ('$2' yok: $3)"; FAILED=1;; esac; }
 CALL='busctl call org.foxai.Update1 /org/foxai/Update1 org.foxai.Update1'
 trap 'vm kill' EXIT
+# The service does one thing at a time and refuses the next: wait until it is free.
+free='sleep 0.3; for _ in $(seq 100); do busctl get-property org.foxai.Update1 /org/foxai/Update1 org.foxai.Update1 Working | grep -q false && break; sleep 0.2; done'
 
 vm load installed; vm start; vm wait
 vm put "$RPM" "$RELEASE"; in_vm 'dnf5 -y remove foxai-update >/dev/null 2>&1; dnf5 -y install ./foxai-*.rpm >/dev/null 2>&1; systemctl daemon-reload; useradd -m misafir'
@@ -28,10 +30,10 @@ is "yetkisiz çağrı bir şey değiştirmedi" "stable bildir" "$(in_vm "foxai-u
 has "seçenek gibi görünen ad reddedildi" "Geçersiz" "$(in_vm "$CALL Rollback s -- '--json'" 2>&1)"
 has "bilinmeyen kanal reddedildi" "kanal yok" "$(in_vm "$CALL SetChannel s 'x; reboot'" 2>&1)"
 has "bilinmeyen temizlik reddedildi" "temizlik yok" "$(in_vm "$CALL Tidy s /var" 2>&1)"
-in_vm "$CALL TakeMoment; sleep 2; $CALL KeepHistory b false; sleep 1"
+in_vm "$CALL TakeMoment; $free; $CALL KeepHistory b false; $free"
 has "servis üzerinden kayıt alındı ve kapatıldı" "kapalı 1" "$(in_vm 'foxai-update dosyalar | tr "\n" " " | sed "s/ [0-9]\{9,\}.*/ 1/"')"
-in_vm "$CALL ForgetMoment t 0; sleep 2"; is "servis üzerinden silindi" 0 "$(in_vm 'ls /home/.foxai-gecmis | wc -l')"
-in_vm "$CALL SetChannel s testing; sleep 1; $CALL Pause u 3; sleep 1"
+in_vm "$CALL ForgetMoment t 0; $free"; is "servis üzerinden silindi" 0 "$(in_vm 'ls /home/.foxai-gecmis | wc -l')"
+in_vm "$CALL SetChannel s testing; $free; $CALL Pause u 3; $free"
 is "yönetici kanalı değiştirdi" testing "$(in_vm "foxai-update durum --json" | jq -r .channel)"
 is "duraklatıldı" "Otomatik güncelleme kapalı ya da duraklatılmış" "$(in_vm foxai-update otomatik)"
 in_vm "foxai-update kanal stable; foxai-update duraklat 0" >/dev/null
@@ -46,6 +48,17 @@ in_vm 'mkdir -p /tmp/b; printf "#!/bin/sh\necho \"\$@\" >> /tmp/b/said\n" > /tmp
 for _ in 1 2; do in_vm "runuser -u misafir -- env HOME=/home/misafir PATH=/tmp/b:/usr/bin foxai-update bildir"; done
 is "haber bir kez verildi" 1 "$(in_vm 'wc -l < /tmp/b/said')"
 has "haber güvenlik güncellemesini söylüyor" "Güvenlik güncellemeleri var" "$(in_vm cat /tmp/b/said)"
+# Leaks: what 400 questions leave behind, after the first ones have warmed it up.
+memory() { in_vm "awk '/RssAnon/{print \$2}' /proc/\$(pidof foxai-updated)/status"; }
+ask() { in_vm "for _ in \$(seq $1); do $CALL GetReport >/dev/null; done"; }
+ask 50; before="$(memory)"; ask 400; after="$(memory)"
+echo "  servis belleği: $before kB, 400 sorudan sonra $after kB"
+is "servis bellek sızdırmıyor" 1 "$(( before > 0 && after - before < 512 ))"
+has "kernel.org okundu" '7.' "$(in_vm "foxai-update durum --json" | jq -r '.upstream.stable')"
+has "eski serinin desteği bittiği söyleniyor" "artık desteklemiyor" "$(in_vm foxai-update durum)"
+in_vm 'foxai-update kip guvenlik' >/dev/null
+is "güvenlik kipi kaydedildi" security "$(in_vm "foxai-update durum --json" | jq -r .policy.mode)"
+in_vm 'foxai-update kip bildir' >/dev/null
 sleep 62; is "servis kendiliğinden kapandı" inactive "$(in_vm systemctl is-active foxai-updated)"
 is "servis hatasız kapandı" success "$(in_vm systemctl show -P Result foxai-updated)"
 [ "$FAILED" = 0 ] && echo "== servis: GEÇTİ" || echo "== servis: KALDI"; exit "$FAILED"

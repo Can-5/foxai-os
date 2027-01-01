@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FoxAI Style
+Comment=Theme, colours, wallpaper, dock and windows
+Comment[tr]=Tema, renk, duvar kâğıdı, dock ve pencereler
+Exec=foxai-style
+Icon=org.foxai.Style
+Categories=Settings;DesktopSettings;
+Keywords=theme;colour;color;wallpaper;dock;font;tema;renk;duvar kâğıdı;yazı;görünüm;
+StartupWMClass=org.foxai.Style

@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           foxai-update
-Version:        0.3.0
+Version:        0.4.0
 Release:        1%{?dist}
 Summary:        Atomic system updates with automatic return for FoxAI OS
 License:        MIT
@@ -28,7 +28,7 @@ Summary:        Window for FoxAI OS updates, history and resource use
 Requires:       %{name}%{?_isa} = %{version}-%{release}
 Requires:       google-noto-sans-fonts libglvnd-egl libxkbcommon libnotify hicolor-icon-theme
 # Brings them to installations from before 0.3.0 as well.
-Recommends:     foxai-backup foxai-storage
+Recommends:     foxai-backup foxai-storage foxai-style foxai-privacy foxai-time
 
 %description -n foxai-hello
 Shows what runs, what is waiting and what you can return to, and asks the
@@ -71,6 +71,47 @@ Requires:       glib2 xdg-utils
 %description -n foxai-storage
 Measures folders, and empties trash, caches, old systems and logs when asked.
 
+%package -n foxai-style
+Summary:        Theme, colours, wallpaper, dock and windows in one place
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+Requires:       google-noto-sans-fonts libglvnd-egl libxkbcommon hicolor-icon-theme
+Requires:       plasma-workspace kf6-kconfig foxai-branding >= 45-3
+Recommends:     foxai-shell
+
+%description -n foxai-style
+Changes the look of Plasma with its own tools, draws wallpapers in the chosen
+colour and keeps whole looks under a name.
+
+%package -n foxai-privacy
+Summary:        Who listens, what is remembered and what networks learn
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+Requires:       google-noto-sans-fonts libglvnd-egl libxkbcommon hicolor-icon-theme
+Requires:       pipewire-utils plasma-workspace kf6-kconfig sqlite glib2
+
+%description -n foxai-privacy
+Shows programs that use camera and microphone, clears recent files and the
+clipboard, encrypts DNS, limits Flatpak programs and takes the place out of
+photos.
+
+%package -n foxai-time
+Summary:        How long each program was used
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+Requires:       google-noto-sans-fonts libglvnd-egl libxkbcommon hicolor-icon-theme
+Requires:       foxai-shell
+
+%description -n foxai-time
+Off until it is switched on. Keeps only the name of the program and the time,
+on this computer, for 30 days.
+
+%package -n foxai-welcome
+Summary:        First steps after the first sign-in
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+Requires:       google-noto-sans-fonts libglvnd-egl libxkbcommon hicolor-icon-theme
+Requires:       plasma-workspace kf6-kconfig foxai-branding >= 45-3
+
+%description -n foxai-welcome
+Four short pages about look, privacy and where things are.
+
 %package -n foxai-shell
 Summary:        Dock and application launcher for KDE Plasma
 Requires:       google-noto-sans-fonts libxkbcommon hicolor-icon-theme breeze-icon-theme
@@ -90,11 +131,14 @@ cargo build --release --offline --locked
 cargo test --release --offline --locked
 
 %install
-for program in foxai-update foxai-updated foxai-hello foxai-driver foxai-security foxai-backup foxai-storage foxai-shell; do
+for program in foxai-update foxai-updated foxai-hello foxai-driver foxai-security foxai-backup foxai-storage \
+    foxai-style foxai-privacy foxai-time foxai-welcome foxai-shell; do
     install -Dm0755 -t %{buildroot}%{_bindir} ${CARGO_TARGET_DIR:-target}/release/$program
 done
 install -Dm0644 -t %{buildroot}%{_datadir}/applications desktop/org.foxai.*.desktop
 install -Dm0644 -t %{buildroot}%{_datadir}/icons/hicolor/scalable/apps desktop/*.svg
+install -Dm0644 -t %{buildroot}%{_datadir}/kio/servicemenus servicemenus/*.desktop
+install -Dm0644 -t %{buildroot}%{_sysconfdir}/xdg/autostart autostart/*.desktop
 install -Dm0644 -t %{buildroot}%{_datadir}/kglobalaccel desktop/foxai-launcher.desktop
 install -Dm0644 -t %{buildroot}%{_datadir}/plasma/shells/org.kde.plasma.desktop/contents/updates plasma/foxai-shell-layout.js
 install -Dm0644 -t %{buildroot}%{_userunitdir} systemd/user/*
@@ -180,6 +224,7 @@ fi
 %{_bindir}/foxai-backup
 %{_datadir}/applications/org.foxai.Backup.desktop
 %{_datadir}/icons/hicolor/scalable/apps/org.foxai.Backup.svg
+%{_datadir}/kio/servicemenus/foxai-versions.desktop
 %{_unitdir}/foxai-history.service
 %{_unitdir}/foxai-history.timer
 %{_presetdir}/80-foxai-backup.preset
@@ -188,6 +233,29 @@ fi
 %{_bindir}/foxai-storage
 %{_datadir}/applications/org.foxai.Storage.desktop
 %{_datadir}/icons/hicolor/scalable/apps/org.foxai.Storage.svg
+%{_datadir}/kio/servicemenus/foxai-size.desktop
+
+%files -n foxai-style
+%{_bindir}/foxai-style
+%{_datadir}/applications/org.foxai.Style.desktop
+%{_datadir}/icons/hicolor/scalable/apps/org.foxai.Style.svg
+
+%files -n foxai-privacy
+%{_bindir}/foxai-privacy
+%{_datadir}/applications/org.foxai.Privacy.desktop
+%{_datadir}/icons/hicolor/scalable/apps/org.foxai.Privacy.svg
+%{_datadir}/kio/servicemenus/foxai-photo.desktop
+
+%files -n foxai-time
+%{_bindir}/foxai-time
+%{_datadir}/applications/org.foxai.Time.desktop
+%{_datadir}/icons/hicolor/scalable/apps/org.foxai.Time.svg
+
+%files -n foxai-welcome
+%{_bindir}/foxai-welcome
+%{_datadir}/applications/org.foxai.Welcome.desktop
+%{_datadir}/icons/hicolor/scalable/apps/org.foxai.Welcome.svg
+%config(noreplace) %{_sysconfdir}/xdg/autostart/org.foxai.Welcome.desktop
 
 %post -n foxai-shell
 %systemd_user_post foxai-shell.service
@@ -204,6 +272,11 @@ fi
 %{_datadir}/plasma/shells/org.kde.plasma.desktop/contents/updates/foxai-shell-layout.js
 
 %changelog
+* Fri Jan 01 2027 FoxAI OS Team <team@foxai.os> - 0.4.0-1
+- New: FoxAI Style, FoxAI Privacy, FoxAI Time, FoxAI Welcome
+- Dock: counts and progress of programs, their own menu entries, other sizes, hides itself
+- All windows take the accent colour and the text size of Plasma
+- Dolphin: earlier versions, size of folders, photos without their place
 * Fri Jan 01 2027 FoxAI OS Team <team@foxai.os> - 0.3.0-1
 - New: FoxAI Backup, hourly history of the home folders and encrypted backups
 - New: FoxAI Storage

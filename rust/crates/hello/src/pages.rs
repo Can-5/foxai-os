@@ -39,7 +39,10 @@ pub fn update(s: &mut Session, view: &mut View, ui: &mut Ui, r: &Report, track: 
         ui,
         match a.checked {
             0 => "Depolara sormak için denetleyin.".to_string(),
-            t => format!("Son denetim: {}", s.day(t)),
+            t => match r.last_update() {
+                Some(last) => format!("Son denetim: {}. Son güncelleme: {}", s.day(t), s.day(last)),
+                None => format!("Son denetim: {}", s.day(t)),
+            },
         },
     );
     if let Some(why) = &r.unsupported {
@@ -52,6 +55,10 @@ pub fn update(s: &mut Session, view: &mut View, ui: &mut Ui, r: &Report, track: 
             Some(date) => format!("FoxAI OS kernel {new} sürümünü {date} tarihinde sanal makinede denedi."),
             None => format!("FoxAI OS kernel {new} sürümünü henüz denemedi. Sağlıklı açılmazsa bu sisteme dönülür."),
         });
+    }
+    let kernel = a.kernel_new.as_deref().unwrap_or(&r.kernel);
+    if let Some(about) = r.upstream.about(kernel) {
+        quiet(ui, about);
     }
     ui.add_space(14.0);
     track(ui, r);

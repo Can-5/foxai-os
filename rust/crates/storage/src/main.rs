@@ -37,15 +37,19 @@ struct App {
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> App {
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        let mut folders = Folders::new(home.clone());
+        let asked = foxai_ui::folder_argument(&home);
+        let page = if asked.is_some() { Page::Folders } else { Page::Free };
+        folders.open(asked.unwrap_or_default());
         App {
             session: Session::new(cc),
-            page: Page::Free,
+            page,
             disk: None,
             found: None,
             looking: None,
             working: None,
             asked: None,
-            folders: Folders::new(home.clone()),
+            folders,
             home,
         }
     }

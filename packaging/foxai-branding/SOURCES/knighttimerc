@@ -1,0 +1,4 @@
+# Day and night by the clock, 06:00 and 18:00. Plasma's own default asks a
+# service on the internet where the computer is. System Settings can change it.
+[General]
+Source=Times

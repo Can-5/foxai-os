@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Service
+MimeType=inode/directory;
+X-KDE-MinNumberOfUrls=1
+X-KDE-MaxNumberOfUrls=1
+X-KDE-Protocols=file
+Actions=size;
+
+[Desktop Action size]
+Name=What takes the space
+Name[tr]=Ne kadar yer tutuyor
+Icon=org.foxai.Storage
+Exec=foxai-storage %f

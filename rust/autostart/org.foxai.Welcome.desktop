@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=FoxAI Welcome
+Exec=foxai-welcome --ilk
+Icon=org.foxai.Welcome
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2
+NoDisplay=true

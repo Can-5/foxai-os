@@ -1,8 +1,9 @@
 Name:           foxai-branding
 Version:        45
-Release:        2%{?dist}
-Summary:        FoxAI OS wallpaper, icon and desktop defaults
-License:        MIT
+Release:        3%{?dist}
+Summary:        The look of FoxAI OS
+# The signs of the keyboard on the start screen come from Plymouth's Spinner.
+License:        MIT AND GPL-2.0-or-later
 URL:            https://github.com/Can-5/foxai-os
 Source0:        foxai-light.svg
 Source1:        foxai-dark.svg
@@ -14,11 +15,27 @@ Source6:        kwinrc
 Source7:        90-foxai.conf
 Source8:        plasma-keyboard
 Source9:        10-foxai-login.conf
+Source10:       plymouth
+Source11:       splash
+Source12:       layout.js
+Source13:       theme.sh
+Source14:       kdeglobals
+Source15:       ksplashrc
+Source16:       FoxAILight.colors
+Source17:       FoxAIDark.colors
+Source18:       previews
+Source19:       kscreenlockerrc
+Source20:       knighttimerc
 BuildArch:      noarch
 BuildRequires:  systemd-rpm-macros
+BuildRequires:  plymouth-theme-spinner
+Requires:       plymouth-plugin-two-step
+Requires:       plymouth-plugin-label
+Requires(posttrans): plymouth-scripts
 
 %description
-The FoxAI OS wallpaper for light and dark themes. New users start with it.
+Start screen, login, splash screen, global themes, colours and wallpaper of
+FoxAI OS, light and dark. They are defaults: what a user has chosen stays.
 
 %install
 W=%{buildroot}%{_datadir}/wallpapers/FoxAI
@@ -33,7 +50,48 @@ install -Dm0644 "%{SOURCE7}" %{buildroot}%{_prefix}/lib/plasmalogin/plasmalogin.
 install -Dm0755 "%{SOURCE8}" %{buildroot}%{_libexecdir}/foxai/login/plasma-keyboard
 install -Dm0644 "%{SOURCE9}" %{buildroot}%{_userunitdir}/plasma-login-kwin_wayland.service.d/10-foxai-login.conf
 
+# Start screen
+T=%{buildroot}%{_datadir}/plymouth/themes/foxai
+install -d $T
+install -m0644 "%{SOURCE10}"/* $T/
+for sign in capslock keyboard keymap-render; do
+    install -m0644 %{_datadir}/plymouth/themes/spinner/$sign.png $T/
+done
+
+# Global themes
+for kind in light dark; do
+    L=%{buildroot}%{_datadir}/plasma/look-and-feel/org.foxai.$kind.desktop
+    bash "%{SOURCE13}" $L $kind
+    install -Dm0644 "%{SOURCE12}" $L/contents/layouts/org.kde.plasma.desktop-layout.js
+    install -Dm0644 "%{SOURCE11}/Splash.qml" $L/contents/splash/Splash.qml
+    install -Dm0644 "%{SOURCE4}" $L/contents/splash/images/foxai-logo.svg
+    install -d $L/contents/previews
+    install -m0644 "%{SOURCE18}"/$kind/* $L/contents/previews/
+done
+install -Dm0644 "%{SOURCE16}" %{buildroot}%{_datadir}/color-schemes/FoxAILight.colors
+install -Dm0644 "%{SOURCE17}" %{buildroot}%{_datadir}/color-schemes/FoxAIDark.colors
+install -Dm0644 "%{SOURCE14}" %{buildroot}%{_datadir}/foxai/xdg/kdeglobals
+install -Dm0644 "%{SOURCE15}" %{buildroot}%{_datadir}/foxai/xdg/ksplashrc
+install -Dm0644 "%{SOURCE19}" %{buildroot}%{_datadir}/foxai/xdg/kscreenlockerrc
+install -Dm0644 "%{SOURCE20}" %{buildroot}%{_datadir}/foxai/xdg/knighttimerc
+
+%posttrans
+# Only in place of Fedora's own choice. It is seen from the next boot image on.
+if [ "$(plymouth-set-default-theme 2>/dev/null)" = bgrt ]; then
+    plymouth-set-default-theme foxai || :
+fi
+
+%postun
+if [ $1 -eq 0 ] && [ "$(plymouth-set-default-theme 2>/dev/null)" = foxai ]; then
+    plymouth-set-default-theme --reset || :
+fi
+
 %files
+%{_datadir}/plymouth/themes/foxai
+%{_datadir}/plasma/look-and-feel/org.foxai.light.desktop
+%{_datadir}/plasma/look-and-feel/org.foxai.dark.desktop
+%{_datadir}/color-schemes/FoxAILight.colors
+%{_datadir}/color-schemes/FoxAIDark.colors
 %{_libexecdir}/foxai
 %{_userunitdir}/plasma-login-kwin_wayland.service.d
 %{_prefix}/lib/plasmalogin/plasmalogin.conf.d/90-foxai.conf
@@ -44,6 +102,9 @@ install -Dm0644 "%{SOURCE9}" %{buildroot}%{_userunitdir}/plasma-login-kwin_wayla
 %{_datadir}/plasma/shells/org.kde.plasma.desktop/contents/updates/foxai-desktop.js
 
 %changelog
+* Fri Jan 01 2027 FoxAI OS Team <team@foxai.os> - 45-3
+- Start screen, splash screen and global themes of our own, light and dark
+
 * Fri Jan 01 2027 FoxAI OS Team <team@foxai.os> - 45-2
 - Start the on-screen keyboard of the login screen only where it is needed
 

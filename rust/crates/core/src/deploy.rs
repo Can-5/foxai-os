@@ -10,7 +10,7 @@ use anyhow::{Context, Result, bail};
 use crate::channel::{Channel, PARTS, installed_parts};
 use crate::check::FOXAI_REPO;
 use crate::driver::Wish;
-use crate::hardware::{self, Aliases, Device};
+use crate::hardware::{self, Aliases, Device, Seen};
 use crate::signing::{self, Key};
 use crate::state::{Deployment, State, Status, write_atomic};
 use crate::system::*;
@@ -56,6 +56,7 @@ pub fn register_running(sys: &System, state: &mut State) -> Result<String> {
         wish: None,
         devices: vec![],
         notes: vec![],
+        seen: Default::default(),
     });
     state.log(now(), &id, "Çalışan sistem kaydedildi");
     state.save(Path::new(STATE))?;
@@ -146,6 +147,8 @@ pub fn stage(channel: Channel, force: bool, wish: Option<Wish>, say: &dyn Fn(&st
     let subvol = format!("{SUBVOLS}/{id}");
     let cmdline = wish.map_or(sys.cmdline.clone(), |w| w.arguments(&sys.cmdline));
     write_entry(&id, &built.release, &title_root, &bls::options(&cmdline, &subvol, true))?;
+    let (vital, other): (Vec<_>, Vec<_>) =
+        devices.into_iter().partition(|d| d.kind.vital() && d.path.starts_with("pci/"));
     state.deployments.push(Deployment {
         id: id.clone(),
         subvol,
@@ -157,8 +160,9 @@ pub fn stage(channel: Channel, force: bool, wish: Option<Wish>, say: &dyn Fn(&st
         armed: false,
         reason: None,
         wish,
-        devices: devices.into_iter().filter(|d| d.kind.vital() && d.path.starts_with("pci/")).collect(),
+        devices: vital,
         notes: built.notes.clone(),
+        seen: Seen::with(other),
     });
     let extra = wish.map(|w| format!(", ekran kartı sürücüsü {}", w.name())).unwrap_or_default();
     state.log(now(), &id, format!("Hazırlandı, kernel {}{extra}", built.release));

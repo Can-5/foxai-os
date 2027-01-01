@@ -53,6 +53,10 @@ impl Files {
         }
     }
 
+    pub fn open(&mut self, folder: PathBuf) {
+        self.folder = folder;
+    }
+
     /// Reads anew what there is.
     pub fn look(&mut self) {
         self.moments = history::moments();

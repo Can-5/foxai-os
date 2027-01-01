@@ -62,6 +62,7 @@ mod tests {
                 wish: None,
                 devices: vec![],
                 notes: vec![],
+                seen: Default::default(),
             })
             .collect();
         State { deployments, ..State::default() }

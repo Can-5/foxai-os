@@ -17,12 +17,14 @@ use foxai_update_core::hardware;
 use foxai_update_core::history;
 use foxai_update_core::news::news;
 use foxai_update_core::policy::{self, Mode, Policy};
+use foxai_update_core::privacy::Choice;
 use foxai_update_core::report::Report;
 use foxai_update_core::security::{self, Fix, Level};
 use foxai_update_core::signing;
 use foxai_update_core::state::{State, Status, write_atomic};
 use foxai_update_core::system::{self, STATE};
 use foxai_update_core::tidy::{Junk, human};
+use foxai_update_core::upstream::Upstream;
 
 const HELP: &str = "\
 FoxAI OS güncelleme aracı
@@ -33,12 +35,13 @@ FoxAI OS güncelleme aracı
   foxai-update denetle               Bekleyen güncellemeleri depolara sorar
   foxai-update hazirla [--zorla]     Güncellemeyi ayrı bir kopyada hazırlar
   foxai-update geri-al [kurulum]     Önceki sağlıklı sisteme döner
-  foxai-update kip <ad>              Kendiliğinden ne yapılacağı (bildir, hazirla, kapali)
+  foxai-update kip <ad>              Kendiliğinden ne yapılacağı (bildir, guvenlik, hazirla, kapali)
   foxai-update duraklat <gün>        Otomatik güncellemeyi duraklatır, 0 sürdürür
   foxai-update aygitlar              Aygıtlar ve sürücüleri
   foxai-update surucu <ad>           Ekran kartı sürücüsünü değiştirir (nvidia, nouveau)
   foxai-update anahtar               Secure Boot için bu bilgisayarın imza anahtarını tanıtır
   foxai-update guvenlik [düzeltme]   Koruma durumu; duvar, portlar, selinux, ssh düzeltilebilir
+  foxai-update gizlilik [seçenek]    Ağ gizliliği; seçenekler yazılmazsa listelenir
   foxai-update temizle               Gerekmeyen eski kurulumları siler
   foxai-update dosyalar              Ev klasörlerinin geçmiş kayıtları
   foxai-update dosyalar al           Şimdi bir kayıt alır
@@ -99,6 +102,14 @@ fn real_main() -> Result<()> {
         ["aygitlar" | "aygıtlar"] => devices(),
         ["guvenlik" | "güvenlik"] => protection()?,
         ["guvenlik" | "güvenlik", fix] => println!("{}", Fix::parse(fix)?.apply()?),
+        ["gizlilik"] => {
+            let now = foxai_update_core::privacy::now();
+            for (choice, name) in Choice::ALL {
+                let on = [Choice::Dns(now.dns), Choice::Address(now.address), Choice::Name(now.name)].contains(&choice);
+                println!("{} {name}", if on { "*" } else { " " });
+            }
+        }
+        ["gizlilik", choice] => println!("{}", Choice::parse(choice)?.apply()?),
         ["geri-al"] => rollback(None)?,
         ["geri-al", id] => rollback(Some(id))?,
         ["temizle"] => {
@@ -236,7 +247,7 @@ fn automatic() -> Result<()> {
         }
     }
     let staged = State::load(Path::new(STATE))?.with_status(Status::Staged).is_some();
-    if policy.mode == Mode::Prepare && !staged {
+    if policy.prepares(Available::load()?.security()) && !staged {
         stage(false, None)?;
     }
     Ok(())
@@ -332,6 +343,9 @@ fn status() -> Result<()> {
     let state = State::load(Path::new(STATE))?;
     println!("Çalışan kernel: {}", system::run("uname", &["-r"])?.trim());
     println!("Kernel kanalı:  {}", Channel::chosen()?.name());
+    if let Some(about) = Upstream::load().about(system::run("uname", &["-r"])?.trim()) {
+        println!("{about}");
+    }
     if state.deployments.is_empty() {
         println!("Henüz hazırlanmış güncelleme yok.");
         return Ok(());
@@ -370,6 +384,10 @@ fn channels() -> Result<()> {
         let mark = if c == chosen { "*" } else { " " };
         let version = c.latest().unwrap_or_else(|e| format!("okunamadı: {e:#}"));
         println!("{mark} {:<9} {version}  [{}]", c.name(), c.source());
+    }
+    let upstream = Upstream::load();
+    if upstream.checked > 0 {
+        println!("  kernel.org'daki en yeni kararlı sürüm: {}", upstream.stable);
     }
     Ok(())
 }

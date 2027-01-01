@@ -1,0 +1,13 @@
+# The look of those who have not chosen one. Anything set in System Settings
+# or FoxAI Style is stronger.
+[General]
+ColorScheme=FoxAILight
+
+[Icons]
+Theme=breeze
+
+[KDE]
+LookAndFeelPackage=org.foxai.light.desktop
+DefaultLightLookAndFeel=org.foxai.light.desktop
+DefaultDarkLookAndFeel=org.foxai.dark.desktop
+widgetStyle=Breeze

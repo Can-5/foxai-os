@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FoxAI Time
+Comment=How long you use each program
+Comment[tr]=Hangi programda ne kadar kaldınız
+Exec=foxai-time
+Icon=org.foxai.Time
+Categories=Utility;
+Keywords=screen time;usage;süre;ekran süresi;kullanım;
+StartupWMClass=org.foxai.Time

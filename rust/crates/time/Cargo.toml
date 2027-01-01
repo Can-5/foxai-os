@@ -1,0 +1,18 @@
+[package]
+name = "foxai-time"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+foxai-ui = { path = "../ui" }
+foxai-update-core = { path = "../core" }
+anyhow.workspace = true
+zbus.workspace = true
+eframe.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

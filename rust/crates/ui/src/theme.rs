@@ -3,8 +3,10 @@
 
 use std::fs;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Stroke, TextStyle, Theme, Visuals};
+use foxai_update_core::color::{self, readable, text_on};
 
 #[derive(Clone, Copy)]
 pub struct Palette {
@@ -52,8 +54,29 @@ const DARK: Palette = Palette {
     bad: hex(0xFF8A80),
 };
 
+/// The accent of the desktop, made readable on the light and the dark ground.
+static ACCENT: [AtomicU32; 2] = [AtomicU32::new(0x146BC0), AtomicU32::new(0x6BB4F5)];
+
+fn colors(dark: bool) -> Palette {
+    let blue = ACCENT[usize::from(dark)].load(Ordering::Relaxed);
+    let base = if dark { DARK } else { LIGHT };
+    Palette { blue: hex(blue), on_blue: hex(text_on(blue)), ..base }
+}
+
 pub fn palette(ui: &egui::Ui) -> Palette {
-    if ui.visuals().dark_mode { DARK } else { LIGHT }
+    colors(ui.visuals().dark_mode)
+}
+
+fn set_accent(ctx: &egui::Context, accent: color::Rgb) {
+    for (place, ground) in ACCENT.iter().zip([0xF7F9FB, 0x1B222B]) {
+        place.store(readable(accent, ground), Ordering::Relaxed);
+    }
+    style(ctx);
+}
+
+/// For showing a colour that the user may choose.
+pub fn rgb(c: color::Rgb) -> Color32 {
+    hex(c)
 }
 
 pub const TITLE: f32 = 24.0;
@@ -82,12 +105,20 @@ pub fn install(ctx: &egui::Context) {
     }
     fonts.families.insert(FontFamily::Name("strong".into()), strong);
     ctx.set_fonts(fonts);
+    // Whoever reads larger text on the desktop reads it here too.
+    let size = foxai_update_core::kconfig::read("kdeglobals", "General", "font");
+    let size = size.and_then(|f| f.split(',').nth(1)?.parse::<f32>().ok()).unwrap_or(10.0);
+    ctx.set_zoom_factor((size / 10.0).clamp(0.9, 1.6));
     #[cfg(debug_assertions)]
     if std::env::var_os("FOXAI_HELLO_THEME").is_some_and(|t| t == "light") {
         ctx.set_theme(Theme::Light);
     }
 
-    for (theme, p) in [(Theme::Light, LIGHT), (Theme::Dark, DARK)] {
+    style(ctx);
+}
+
+fn style(ctx: &egui::Context) {
+    for (theme, p) in [(Theme::Light, colors(false)), (Theme::Dark, colors(true))] {
         ctx.style_mut_of(theme, |style| {
             style.text_styles = [
                 (TextStyle::Heading, FontId::proportional(HEADING)),
@@ -138,10 +169,16 @@ pub fn follow_desktop(ctx: egui::Context) {
 
 fn watch(ctx: &egui::Context) -> zbus::Result<()> {
     const SPACE: &str = "org.freedesktop.appearance";
-    const KEY: &str = "color-scheme";
-    let apply = |value: u32| {
-        // 1 asks for dark; 0 has no wish and 2 asks for light.
-        ctx.set_theme(if value == 1 { Theme::Dark } else { Theme::Light });
+    let apply = |key: &str, value: zbus::zvariant::Value| {
+        match key {
+            // 1 asks for dark; 0 has no wish and 2 asks for light.
+            "color-scheme" => ctx.set_theme(if u32::try_from(value).unwrap_or(0) == 1 { Theme::Dark } else { Theme::Light }),
+            "accent-color" => {
+                let given = <(f64, f64, f64)>::try_from(value).ok().and_then(color::from_portal);
+                set_accent(ctx, foxai_update_core::look::accent_now(given).unwrap_or(0x146BC0));
+            }
+            _ => return,
+        }
         ctx.request_repaint();
     };
     let bus = zbus::blocking::Connection::session()?;
@@ -153,13 +190,17 @@ fn watch(ctx: &egui::Context) -> zbus::Result<()> {
     )?;
     // Listen first, so that no change falls in between.
     let changes = portal.receive_signal("SettingChanged")?;
-    let now: zbus::zvariant::OwnedValue = portal.call("ReadOne", &(SPACE, KEY))?;
-    apply(u32::try_from(now).unwrap_or(0));
+    for key in ["color-scheme", "accent-color"] {
+        // Older portals know no accent.
+        if let Ok(now) = portal.call::<_, _, zbus::zvariant::OwnedValue>("ReadOne", &(SPACE, key)) {
+            apply(key, now.into());
+        }
+    }
     for change in changes {
         let body = change.body();
         let (space, key, value): (String, String, zbus::zvariant::Value) = body.deserialize()?;
-        if (space.as_str(), key.as_str()) == (SPACE, KEY) {
-            apply(u32::try_from(value).unwrap_or(0));
+        if space == SPACE {
+            apply(&key, value);
         }
     }
     Ok(())

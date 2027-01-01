@@ -13,6 +13,8 @@ pub struct App {
     pub command: Vec<String>,
     pub terminal: bool,
     pub folder: Option<String>,
+    /// What the program itself offers beside opening: name and command.
+    pub actions: Vec<(String, Vec<String>)>,
     class: String,
     /// Further words a person may search for.
     words: String,
@@ -73,22 +75,16 @@ fn is_page(id: &str) -> bool {
 }
 
 fn parse(id: &str, text: &str, language: &str) -> Option<App> {
-    let mut fields: BTreeMap<&str, &str> = BTreeMap::new();
-    let lines = text.lines().skip_while(|l| l.trim() != "[Desktop Entry]").skip(1);
-    for line in lines.take_while(|l| !l.starts_with('[')) {
-        if let Some((k, v)) = line.split_once('=')
-            && !line.starts_with('#')
-        {
-            fields.insert(k.trim(), v.trim());
-        }
-    }
+    let fields = group(text, "[Desktop Entry]");
     let get = |k: &str| fields.get(k).copied();
     let yes = |k: &str| get(k) == Some("true");
     let language = language.split('.').next().unwrap_or_default();
     let short = language.split('_').next().unwrap_or_default();
-    let local = |k: &str| {
-        get(&format!("{k}[{language}]")).or_else(|| get(&format!("{k}[{short}]"))).or_else(|| get(k)).map(unescape)
+    let pick = |fields: &BTreeMap<&str, &str>, k: &str| {
+        let keys = [format!("{k}[{language}]"), format!("{k}[{short}]"), k.to_string()];
+        keys.iter().find_map(|k| fields.get(k.as_str())).map(|v| unescape(v))
     };
+    let local = |k: &str| pick(&fields, k);
     let lists_kde = |k: &str| get(k).map(|v| v.split(';').any(|d| d == "KDE"));
     if get("Type") != Some("Application")
         || (yes("NoDisplay") && !is_page(id))
@@ -102,8 +98,16 @@ fn parse(id: &str, text: &str, language: &str) -> Option<App> {
     let name = local("Name")?;
     let command = split_exec(&unescape(get("Exec")?), &name)?;
     let words = [local("GenericName"), local("Keywords"), local("Comment"), Some(id.to_string())];
+    let actions = get("Actions").unwrap_or_default().split(';').filter(|a| !a.is_empty()).take(MOST_ACTIONS).filter_map(|a| {
+        let own = group(text, &format!("[Desktop Action {a}]"));
+        let title = pick(&own, "Name")?;
+        let command = split_exec(&unescape(own.get("Exec")?), &name)?;
+        Some((title, command))
+    });
+    let actions = actions.collect();
     Some(App {
         id: id.into(),
+        actions,
         icon: get("Icon").unwrap_or("application-x-executable").into(),
         command,
         terminal: yes("Terminal"),
@@ -112,6 +116,15 @@ fn parse(id: &str, text: &str, language: &str) -> Option<App> {
         words: fold(&words.into_iter().flatten().collect::<Vec<_>>().join(" ")),
         name,
     })
+}
+
+/// More would make the menu longer than it helps.
+const MOST_ACTIONS: usize = 6;
+
+/// The lines of one part of a desktop entry.
+fn group<'a>(text: &'a str, head: &str) -> BTreeMap<&'a str, &'a str> {
+    let lines = text.lines().skip_while(|l| l.trim() != head).skip(1).take_while(|l| !l.starts_with('['));
+    lines.filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once('=')).map(|(k, v)| (k.trim(), v.trim())).collect()
 }
 
 fn exists(program: &str) -> bool {
@@ -258,6 +271,15 @@ mod tests {
         assert_eq!(parse("x", &FILE.replace("Icon=", "NoDisplay=true\nIcon="), ""), None);
         assert_eq!(parse("x", &FILE.replace("Icon=", "OnlyShowIn=GNOME;\nIcon="), ""), None);
         assert_eq!(parse("x", "", ""), None);
+    }
+
+    #[test]
+    fn actions_of_a_program_are_offered() {
+        let text = "[Desktop Entry]\nType=Application\nName=F\nExec=f\nActions=new;gone;bad;\n\n\
+                    [Desktop Action new]\nName=New\nName[tr]=Yeni\nExec=f --new %u\n[Desktop Action bad]\nName=Bad\n";
+        let a = parse("f", text, "tr_TR").unwrap();
+        assert_eq!(a.actions, [("Yeni".to_string(), vec!["f".to_string(), "--new".into()])]);
+        assert!(parse("org.kde.dolphin", FILE, "").unwrap().actions.is_empty());
     }
 
     #[test]

@@ -65,6 +65,15 @@ pub fn enable(on: bool) -> Result<()> {
     }
 }
 
+/// What to say where something is deleted from the home folder: copies of it
+/// stay in the history. Empty when there is none.
+pub fn still_there() -> &'static str {
+    if moments().is_empty() {
+        return "";
+    }
+    " Ev geçmişindeki eski kopyalar altı haftaya kadar kalır. Onları da hemen silmek için Konsole'a \"sudo foxai-update dosyalar sil hepsi\" yazın; geçmişteki bütün dosyalarınız gider."
+}
+
 /// Why this computer cannot keep a history, if it cannot.
 pub fn unsupported() -> Option<String> {
     let btrfs = run("stat", &["-f", "-c", "%T", HOME]).is_ok_and(|t| t.trim() == "btrfs");

@@ -14,13 +14,18 @@ Packages, kernels and signatures come from Fedora. FoxAI OS adds:
 | `foxai-security` | Window for firewall, Secure Boot, SELinux, SSH and programs the network can reach |
 | `foxai-backup` | Hourly history of the home folders, files that were deleted, encrypted backups on a USB disk |
 | `foxai-storage` | What fills the disk, and what can go without loss |
+| `foxai-style` | Theme, accent colour, wallpapers drawn in that colour, dock, windows; whole looks kept under a name |
+| `foxai-privacy` | Who uses camera and microphone, traces, encrypted DNS, rights of Flatpak programs, photos without their place |
+| `foxai-time` | Time per program, off until switched on, never leaves the computer |
+| `foxai-welcome` | Four short pages after the first sign-in |
 | `foxai-shell` | Dock on every screen and a launcher that also finds files and settings, does sums and converts units; Plasma keeps wallpaper, notifications and tray in a slim panel |
 | `foxai-store` | [FoxCenter](https://github.com/Can-5/foxcenter) under the name FoxAI Store |
 | `foxai-apps` | Our own programs, see [below](#our-own-programs) |
 | `foxai-release` | Names the system FoxAI OS, without replacing Fedora's release packages; brings the FoxAI package source and its key |
-| `foxai-branding` | Wallpaper for light and dark themes |
+| `foxai-branding` | Global themes "FoxAI" light and dark, wallpaper, start picture, splash and lock screen |
 
-Everything of FoxAI is written in Rust. One service (`foxai-updated`) serves
+Everything of FoxAI that runs on the computer is written in Rust; Python only
+draws pictures when the packages are made. One service (`foxai-updated`) serves
 all windows, starts when it is called and ends after a minute. The dock is the
 only FoxAI program that stays in memory: about 4 MB of its own.
 
@@ -99,6 +104,24 @@ restic -r /run/media/NAME/DISK/FoxAI-Yedek/NAME snapshots
 Nobody can open it without the password. The password is not stored, so a
 backup is made when you start it, never by itself.
 
+## What the desktop knows about you
+
+- Usage reports to KDE are off. No FoxAI program sends anything about its use.
+- Day and night go by the clock, 06:00 and 18:00. Plasma's default asks a
+  service on the internet where the computer is; System Settings can turn that
+  on again.
+- FoxAI Privacy deletes the list of opened files and the clipboard history,
+  also from the journals of Plasma's databases, where deleted entries otherwise
+  stay readable. Lists that programs keep for themselves stay, and so do older
+  copies in the history of the home folder. The window says so before it deletes.
+- A new Wi-Fi address for every connection also means a new IPv6 address, a new
+  DHCP identity and no name. Avahi (printers) and KDE Connect still tell the
+  computer's name to devices in the same network.
+- FoxAI Privacy shows which Flatpak programs can leave their box altogether, and
+  can close that way.
+- Encrypted DNS and a new Wi-Fi address for every connection are offered, not
+  forced: both can get in the way of hotel and office networks.
+
 ## Our own programs
 
 A new installation has them all. An older one gets them with
@@ -125,6 +148,11 @@ source accepts. `packaging/foxai-apps/apps.txt` holds their checksums.
 | Testing | Fedora `updates-testing` |
 | Mainline | Fedora Rawhide, development versions |
 | LTS | COPR `kwizart`, a third party; not signed by Fedora. Under Secure Boot it is refused until this computer has its own key |
+
+Every check also reads kernel.org's public list. FoxAI Hello says which version
+is the newest stable one there and whether the series you run still gets fixes.
+It only informs: kernels come from the repositories above. When kernel.org is
+ahead of Fedora, Stable waits for Fedora's tested build.
 
 Fedora decides what Stable is. FoxAI adds a signed list (`kernels.json`) of
 kernels that were tried in a virtual machine and of kernels that are held back.
@@ -157,6 +185,14 @@ foxai-update yer-ac [paketler | gunluk | cokme]         # what the system can do
 foxai-shell ac                    # opens the launcher; the Meta key does the same
 ```
 
+`foxai-update kip` decides what happens unasked: `bildir` (tell only, default),
+`guvenlik` (prepare when a security update is among them), `hazirla` (prepare
+every update) or `kapali`. Nothing restarts the computer by itself, and games,
+battery, metered connections and heavy work come first.
+
+After a healthy trial FoxAI Hello also lists what worked before and does not
+now: sound, Bluetooth, cameras, USB, the way of sleeping and connected screens.
+
 If the desktop does not start, choose **FoxAI OS kurtarma** in the boot menu.
 
 ## Build
@@ -181,6 +217,7 @@ separate from the root; on a disk without that, `foxai-update` explains why it c
 (cd rust && cargo test)
 tests/vm/all.sh                   # updates, failures, rights, recovery, Secure Boot, drivers
 tests/vm/nvidia.sh                # driver build for a new kernel
+tests/vm/privacy.sh               # DNS, names, Wi-Fi address, rights
 tests/iso/packages.sh             # can the installer's package list be installed
 tests/iso/install.sh install      # unattended installation in a VM
 tests/iso/install.sh check

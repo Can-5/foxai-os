@@ -8,7 +8,7 @@ use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 
 use crate::driver::Wish;
-use crate::hardware::Device;
+use crate::hardware::{Device, Seen};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -66,6 +66,9 @@ pub struct Deployment {
     /// Devices that lose or lost their driver with it, though it works.
     #[serde(default)]
     pub notes: Vec<String>,
+    /// What else worked before. Losing it is told, but no reason to go back.
+    #[serde(default)]
+    pub seen: Seen,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,6 +137,12 @@ impl State {
         }
     }
 
+    pub fn note(&mut self, id: &str, text: &str) {
+        for d in self.deployments.iter_mut().filter(|d| d.id == id) {
+            d.notes.push(text.into());
+        }
+    }
+
     pub fn log(&mut self, time: u64, id: &str, text: impl Into<String>) {
         self.history.push(Event { time, id: id.into(), text: text.into() });
         let excess = self.history.len().saturating_sub(HISTORY_LIMIT);
@@ -193,6 +202,7 @@ mod tests {
             wish: None,
             devices: vec![],
             notes: vec![],
+            seen: Default::default(),
         }
     }
 

@@ -11,6 +11,7 @@ use crate::approval;
 use crate::channel::{Channel, PARTS};
 use crate::state::write_atomic;
 use crate::system::{now, run};
+use crate::upstream;
 
 pub const AVAILABLE: &str = "/var/lib/foxai-update/available.json";
 /// The repository that may deliver `foxai-*` packages, and only those.
@@ -31,6 +32,9 @@ pub struct Available {
     pub kernel_running: String,
     /// Set only when the channel offers another kernel than the running one.
     pub kernel_new: Option<String>,
+    /// A security advisory names that kernel.
+    #[serde(default)]
+    pub kernel_security: bool,
     pub fedora: Vec<Package>,
     pub foxai: Vec<Package>,
 }
@@ -49,7 +53,7 @@ impl Available {
     }
 
     pub fn security(&self) -> usize {
-        self.fedora.iter().chain(&self.foxai).filter(|p| p.security).count()
+        self.fedora.iter().chain(&self.foxai).filter(|p| p.security).count() + usize::from(self.kernel_security)
     }
 
     pub fn summary(&self) -> String {
@@ -80,6 +84,9 @@ pub fn check() -> Result<Available> {
     if let Err(e) = approval::refresh() {
         eprintln!("Kernel onay listesi alınamadı: {e:#}");
     }
+    if let Err(e) = upstream::refresh() {
+        eprintln!("kernel.org okunamadı: {e:#}");
+    }
     let running = run("uname", &["-r"])?.trim().to_string();
     let latest = channel.latest()?;
     let upgrades = run(
@@ -90,16 +97,24 @@ pub fn check() -> Result<Available> {
     // Names of packages that an open security advisory would change.
     let advisories = run("dnf5", &["advisory", "list", "-q", "--updates", "--security"])?;
     let (fedora, foxai) = split(&upgrades, &advisories);
+    let kernel_new = (!running.starts_with(&latest)).then_some(latest);
     let result = Available {
         checked: now(),
         channel: channel.name().into(),
-        kernel_new: (!running.starts_with(&latest)).then_some(latest),
+        kernel_security: kernel_new.as_deref().is_some_and(|k| names_kernel(&advisories, k)),
+        kernel_new,
         kernel_running: running,
         fedora,
         foxai,
     };
     write_atomic(Path::new(AVAILABLE), &serde_json::to_vec_pretty(&result)?)?;
     Ok(result)
+}
+
+/// Whether an advisory delivers this kernel.
+fn names_kernel(advisories: &str, kernel: &str) -> bool {
+    let wanted = format!("kernel-core-{kernel}.x86_64");
+    advisories.split_whitespace().any(|w| w == wanted)
 }
 
 fn split(upgrades: &str, advisories: &str) -> (Vec<Package>, Vec<Package>) {
@@ -154,6 +169,15 @@ mod tests {
             [("bash".into(), false), ("openssl-libs".into(), true), ("kernel-headers".into(), false)]
         );
         assert_eq!(names(&foxai), [("foxai-hello".into(), false)]);
+    }
+
+    #[test]
+    fn a_kernel_with_a_security_fix_counts() {
+        let list = "FEDORA-1 security Important kernel-core-7.3.11-300.fc45.x86_64 2026-12-24\n";
+        assert!(names_kernel(list, "7.3.11-300.fc45"));
+        assert!(!names_kernel(list, "7.3.1-300.fc45"));
+        let a = Available { kernel_new: Some("7.3.11-300.fc45".into()), kernel_security: true, ..Available::default() };
+        assert_eq!(a.security(), 1);
     }
 
     #[test]

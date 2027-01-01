@@ -1,47 +1,73 @@
 //! What dock, launcher and menu show, and what lies under the pointer.
 
+use std::collections::HashMap;
+
+use foxai_update_core::color::text_on;
 use wayland_protocols_plasma::plasma_window_management::client::org_kde_plasma_window::OrgKdePlasmaWindow;
 
 use crate::answers::Answer;
-use crate::apps::{self, App};
+use foxai_update_core::apps::{self, App};
 use crate::bus::Leave;
 use crate::paint::{Canvas, Fonts, Icons, Palette, Rect};
 use crate::windows::Window;
+use foxai_update_core::dock::Dock as Settings;
 
 /// Above the bar there is room for the name under the pointer.
 pub const BAR_TOP: u32 = 38;
-const BAR: u32 = 60;
 const GAP: u32 = 8;
-pub const DOCK_HEIGHT: u32 = BAR_TOP + BAR + GAP;
+
+/// The bar around icons of this size.
+fn bar(icon: u32) -> u32 {
+    icon + 20
+}
+
+pub fn dock_height(icon: u32) -> u32 {
+    BAR_TOP + bar(icon) + GAP
+}
+
 /// What maximised windows leave free.
-pub const DOCK_ZONE: i32 = (BAR + GAP) as i32;
-const ICON: f32 = 40.0;
+pub fn dock_zone(icon: u32) -> i32 {
+    (bar(icon) + GAP) as i32
+}
+
 const PAD: f32 = 10.0;
 
 #[derive(Clone)]
 pub enum Item {
     Launcher,
-    App { id: String, name: String, icon: String, windows: Vec<usize>, pinned: bool, active: bool, calls: bool },
+    App { id: String, name: String, icon: String, windows: Vec<usize>, pinned: bool, active: bool, calls: bool, badge: Badge },
     /// A prepared update waits for a restart.
     Update,
+}
+
+/// What a program reports about itself: unread messages, a download.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Badge {
+    pub count: Option<u32>,
+    /// From 0 to 1.
+    pub progress: Option<f32>,
+    pub urgent: bool,
 }
 
 #[derive(Default)]
 pub struct Dock {
     pub items: Vec<Item>,
     pub width: u32,
+    /// Size of an icon; set before building.
+    pub icon: u32,
     step: f32,
     hover: Option<usize>,
 }
 
 impl Dock {
-    pub fn build(&mut self, apps: &[App], pins: &[String], windows: &[Window], update: bool, room: u32) {
+    pub fn build(&mut self, apps: &[App], pins: &[String], windows: &[Window], badges: &HashMap<String, Badge>, update: bool, room: u32) {
+        let badge = |id: &str| badges.get(id).copied().unwrap_or_default();
         let mut items = vec![Item::Launcher];
         for pin in pins {
             if let Some(a) = apps.iter().find(|a| a.id == *pin) {
                 items.push(Item::App {
                     id: a.id.clone(), name: a.name.clone(), icon: a.icon.clone(),
-                    windows: vec![], pinned: true, active: false, calls: false,
+                    windows: vec![], pinned: true, active: false, calls: badge(&a.id).urgent, badge: badge(&a.id),
                 });
             }
         }
@@ -65,7 +91,8 @@ impl Dock {
                 windows: vec![i],
                 pinned: false,
                 active: w.active(),
-                calls: w.wants_attention(),
+                calls: w.wants_attention() || badge(key).urgent,
+                badge: badge(key),
             });
         }
         if update {
@@ -74,13 +101,13 @@ impl Dock {
         self.items = items;
         // Many programs move closer together instead of leaving the screen.
         let count = self.items.len() as f32;
-        self.step = ((room as f32 - 40.0 - 2.0 * PAD) / count).clamp(12.0, ICON + 12.0);
+        self.step = ((room as f32 - 40.0 - 2.0 * PAD) / count).clamp(12.0, self.icon as f32 + 12.0);
         self.width = (count * self.step + 2.0 * PAD).ceil() as u32;
         self.hover = self.hover.filter(|h| *h < self.items.len());
     }
 
     fn cell(&self, i: usize) -> Rect {
-        Rect::new(PAD + i as f32 * self.step, BAR_TOP as f32, self.step, (BAR + GAP) as f32)
+        Rect::new(PAD + i as f32 * self.step, BAR_TOP as f32, self.step, (bar(self.icon) + GAP) as f32)
     }
 
     pub fn middle(&self, i: usize) -> f32 {
@@ -99,10 +126,11 @@ impl Dock {
     }
 
     pub fn draw(&self, c: &mut Canvas, fonts: &Fonts, icons: &mut Icons, p: Palette) {
-        let bar = Rect::new(0.0, BAR_TOP as f32, self.width as f32, BAR as f32);
+        let (icon, high) = (self.icon as f32, bar(self.icon) as f32);
+        let bar = Rect::new(0.0, BAR_TOP as f32, self.width as f32, high);
         c.fill(bar, 14.0, p.ground, 0.96);
         c.outline(bar, 14.0, p.line, 1.0);
-        let size = (self.step - 8.0).clamp(8.0, ICON);
+        let size = (self.step - 8.0).clamp(8.0, icon);
         for (i, item) in self.items.iter().enumerate() {
             let middle = self.middle(i);
             let place = Rect::new(middle - size / 2.0 - 4.0, bar.y + 6.0, size + 8.0, size + 8.0);
@@ -110,7 +138,7 @@ impl Dock {
             if self.hover == Some(i) || active {
                 c.fill(place, 9.0, p.field, 1.0);
             }
-            let (x, y) = (middle - size / 2.0, bar.y + 10.0 + (ICON - size) / 2.0);
+            let (x, y) = (middle - size / 2.0, bar.y + 10.0 + (icon - size) / 2.0);
             match item {
                 Item::Launcher => {
                     // Nine dots: FoxAI Hello already wears the fox.
@@ -129,13 +157,25 @@ impl Dock {
                     c.outline(ring, r, p.fox, 3.0);
                     c.fill(Rect::new(middle - r / 2.6, y + size / 2.0 - r / 2.6, r / 1.3, r / 1.3), r / 2.6, p.fox, 1.0);
                 }
-                Item::App { icon, windows, active, calls, .. } => {
+                Item::App { icon, windows, active, calls, badge, .. } => {
                     c.icon(icons, icon, x, y, size);
                     let marks = windows.len().min(3) as f32;
                     let color = if *calls { p.fox } else if *active { p.blue } else { p.quiet };
                     for m in 0..windows.len().min(3) {
                         let mx = middle + (m as f32 - (marks - 1.0) / 2.0) * 8.0;
-                        c.fill(Rect::new(mx - 2.5, bar.y + BAR as f32 - 6.5, 5.0, 3.0), 1.5, color, 1.0);
+                        c.fill(Rect::new(mx - 2.5, bar.y + high - 6.5, 5.0, 3.0), 1.5, color, 1.0);
+                    }
+                    if let Some(part) = badge.progress {
+                        let track = Rect::new(x + 2.0, y + size - 6.0, size - 4.0, 5.0);
+                        c.fill(track, 2.5, p.ground, 1.0);
+                        c.fill(Rect { w: (track.w * part).max(5.0), ..track }, 2.5, p.blue, 1.0);
+                    }
+                    if let Some(count) = badge.count {
+                        let text = if count > 99 { "99+".to_string() } else { count.to_string() };
+                        let w = (fonts.width(&text, 10.5, true) + 9.0).max(17.0);
+                        let at = Rect::new((x + size - w + 5.0).min(self.width as f32 - w - 1.0), y - 5.0, w, 17.0);
+                        c.fill(at, 8.5, p.blue, 1.0);
+                        c.text_centered(fonts, &text, at.x + w / 2.0, at.y + 8.5, 10.5, true, text_on(p.blue));
                     }
                 }
             }
@@ -406,10 +446,14 @@ fn two_lines(fonts: &Fonts, name: &str, size: f32, room: f32) -> Vec<String> {
 pub enum Choice {
     Window(usize),
     New,
+    /// One of the program's own actions.
+    Action(usize),
     Pin,
     Close,
     /// The dock on one screen or on all.
     Screens,
+    Hide,
+    Style,
 }
 
 /// What a right click on the dock offers.
@@ -423,27 +467,37 @@ pub struct Menu {
 }
 
 const LINE: f32 = 34.0;
+pub const STYLE: &str = "org.foxai.Style";
+
+fn wide(fonts: &Fonts, lines: &[(Choice, String)]) -> f32 {
+    lines.iter().map(|(_, t)| fonts.width(t, 13.5, false)).fold(120.0, f32::max) + 36.0
+}
 
 impl Menu {
-    pub fn of(dock: &Dock, item: usize, windows: &[Window], fonts: &Fonts, everywhere: bool) -> Option<Menu> {
+    pub fn of(dock: &Dock, item: usize, windows: &[Window], apps: &[App], fonts: &Fonts, set: &Settings) -> Option<Menu> {
         if let Some(Item::Launcher) = dock.items.get(item) {
-            let text = if everywhere { "Dock yalnızca bir ekranda dursun" } else { "Dock bütün ekranlarda dursun" };
-            let width = fonts.width(text, 13.5, false) + 36.0;
-            return Some(Menu { lines: vec![(Choice::Screens, text.into())], width, ..Menu::default() });
+            let screens = if set.everywhere { "Dock yalnızca bir ekranda dursun" } else { "Dock bütün ekranlarda dursun" };
+            let hide = if set.hide { "Dock hep görünsün" } else { "Dock kendiliğinden gizlensin" };
+            let mut lines = vec![(Choice::Screens, screens.to_string()), (Choice::Hide, hide.into())];
+            if apps.iter().any(|a| a.id == STYLE) {
+                lines.push((Choice::Style, "Görünümü değiştir".into()));
+            }
+            return Some(Menu { width: wide(fonts, &lines), lines, ..Menu::default() });
         }
         let Some(Item::App { id, windows: mine, pinned, .. }) = dock.items.get(item) else { return None };
         let mine: Vec<&Window> = mine.iter().filter_map(|w| windows.get(*w)).collect();
         let mut lines: Vec<(Choice, String)> =
             mine.iter().take(10).enumerate().map(|(i, w)| (Choice::Window(i), fonts.fit(&w.title, 13.5, false, 300.0))).collect();
         lines.push((Choice::New, if mine.is_empty() { "Aç" } else { "Yeni pencere" }.into()));
+        let own = apps.iter().find(|a| a.id == *id).map(|a| a.actions.as_slice()).unwrap_or_default();
+        lines.extend(own.iter().enumerate().map(|(i, (name, _))| (Choice::Action(i), fonts.fit(name, 13.5, false, 300.0))));
         lines.push((Choice::Pin, if *pinned { "Dock'tan kaldır" } else { "Dock'ta tut" }.into()));
         match mine.len() {
             0 => {}
             1 => lines.push((Choice::Close, "Kapat".into())),
             n => lines.push((Choice::Close, format!("{n} pencereyi kapat"))),
         }
-        let width = lines.iter().map(|(_, t)| fonts.width(t, 13.5, false)).fold(120.0, f32::max) + 36.0;
-        Some(Menu { app: id.clone(), windows: mine.iter().map(|w| w.handle.clone()).collect(), lines, chosen: None, width })
+        Some(Menu { app: id.clone(), windows: mine.iter().map(|w| w.handle.clone()).collect(), width: wide(fonts, &lines), lines, chosen: None })
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -593,8 +647,8 @@ mod tests {
     #[test]
     fn a_full_dock_stays_on_the_screen() {
         let apps: Vec<App> = vec![];
-        let mut d = Dock::default();
-        d.build(&apps, &[], &[], true, 1280);
+        let mut d = Dock { icon: 64, ..Dock::default() };
+        d.build(&apps, &[], &[], &HashMap::new(), true, 1280);
         assert_eq!(d.items.len(), 2);
         assert_eq!(d.at((d.middle(1) as f64, 60.0)), Some(1));
         assert_eq!(d.at((5.0, 5.0)), None);

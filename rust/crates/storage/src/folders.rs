@@ -35,6 +35,10 @@ impl Folders {
         Folders { home, folder: PathBuf::new(), parts: vec![], measuring: None, started: false, trouble: None }
     }
 
+    pub fn open(&mut self, folder: PathBuf) {
+        self.folder = folder;
+    }
+
     fn measure(&mut self, ctx: &egui::Context) {
         self.started = true;
         self.parts.clear();

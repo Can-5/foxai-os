@@ -7,12 +7,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::approval::Approvals;
 use crate::bls;
+use crate::boot::CONFIRMED;
 use crate::channel::Channel;
 use crate::check::Available;
 use crate::policy::Policy;
 use crate::signing::Key;
 use crate::state::{Deployment, Event, State, Status};
 use crate::system::{STATE, System};
+use crate::upstream::Upstream;
 
 pub const BUS_NAME: &str = "org.foxai.Update1";
 pub const BUS_PATH: &str = "/org/foxai/Update1";
@@ -35,12 +37,20 @@ pub struct Report {
     /// Which kernels FoxAI OS tried or holds back.
     #[serde(default)]
     pub approvals: Approvals,
+    /// What kernel.org said last.
+    #[serde(default)]
+    pub upstream: Upstream,
     /// Whether Secure Boot lets drivers of this computer in. Asked as root.
     #[serde(default)]
     pub key: Key,
 }
 
 impl Report {
+    /// When an update last proved healthy.
+    pub fn last_update(&self) -> Option<u64> {
+        self.history.iter().find(|e| e.text == CONFIRMED).map(|e| e.time)
+    }
+
     pub fn collect() -> Result<Report> {
         let state = State::load(Path::new(STATE))?;
         let cmdline = std::fs::read_to_string("/proc/cmdline")?;
@@ -48,6 +58,7 @@ impl Report {
         let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease")?.trim().to_string();
         Ok(Report {
             key: Key::state(),
+            upstream: Upstream::load(),
             kernel,
             channel: Channel::chosen()?.name().into(),
             policy: Policy::load()?,

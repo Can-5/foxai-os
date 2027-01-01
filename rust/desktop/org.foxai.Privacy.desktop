@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FoxAI Privacy
+Comment=Who listens, what is remembered, what networks learn
+Comment[tr]=Kim dinliyor, ne hatırlanıyor, ağlar ne öğreniyor
+Exec=foxai-privacy
+Icon=org.foxai.Privacy
+Categories=Settings;Security;
+Keywords=privacy;camera;microphone;dns;clipboard;gizlilik;kamera;mikrofon;pano;fotoğraf;izin;
+StartupWMClass=org.foxai.Privacy
