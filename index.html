@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>FoxAI OS: güncelleme bozarsa bilgisayar geri döner</title>
+<meta name="description" content="Fedora 45 ve KDE üzerine kurulu, Türkçe bir Linux. Güncellemeler yanda hazırlanır, bir kez denenir, bozuksa bilgisayar eski haline kendisi döner.">
+<meta name="theme-color" content="#101820">
+<meta property="og:title" content="FoxAI OS">
+<meta property="og:description" content="Güncelleme bozarsa bilgisayar geri döner.">
+<meta property="og:image" content="https://can-5.github.io/foxai-os/img/koyu.webp">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="preload" href="font/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="stil.css">
+<script src="iz.js" defer></script>
+<noscript><style>.modem .forms { display: none; }</style></noscript>
+</head>
+<body>
+<a class="skip" href="#icerik">İçeriğe geç</a>
+<svg id="trail" aria-hidden="true"></svg>
+
+<header class="top">
+  <a class="brand" href="#"><img src="img/logo.svg" alt="" width="36" height="36">FoxAI OS</a>
+  <nav aria-label="Bölümler">
+    <a href="#guncelleme">Güncelleme</a>
+    <a href="#gorunum">Görünüm</a>
+    <a href="#gizlilik">Gizlilik</a>
+    <a href="#kurulum">Kurulum</a>
+  </nav>
+</header>
+
+<main id="icerik">
+<section class="hero" data-at="0.56">
+  <h1>Güncelleme bozarsa bilgisayar geri&nbsp;döner.</h1>
+  <p class="lead">FoxAI OS, Fedora 45 ve KDE üzerine kurulu Türkçe bir Linux. Yeni sistemi çalışanın yanında hazırlar, bir kez dener ve ancak sağlıklı açılırsa tutar.</p>
+  <p class="actions">
+    <a class="button" href="https://github.com/Can-5/foxai-os/releases/latest">FoxAI OS 0.3.0'ı indir</a>
+    <a class="plain" href="https://github.com/Can-5/foxai-os">Kaynak koduna bak</a>
+  </p>
+  <p class="news">İndirebileceğiniz sürüm 0.3.0. Bu sayfadaki görünüm, renk ve gizlilik bölümleri denemesi süren 0.4.0'ı anlatır. Çıkınca kurulu sisteminize normal bir güncelleme olarak gelir.</p>
+</section>
+
+<figure class="desktop" data-at="0.96">
+  <picture>
+    <source srcset="img/acik.webp" media="(prefers-color-scheme: light)">
+    <img src="img/koyu.webp" width="1600" height="1000" alt="FoxAI OS masaüstü: duvar kâğıdında tilkinin izi, altta dock, ortada FoxAI Style penceresi" fetchpriority="high">
+  </picture>
+</figure>
+
+<section id="guncelleme" class="wide" data-at="0.96">
+  <h2>İkisini de kendiniz deneyin</h2>
+  <p class="measure">Çalışan sisteminiz mavi çizgidir, hiç kesilmez. Güncelleme onun yanında büyüyen turuncu çizgidir.</p>
+  <div class="demo" id="demo">
+    <svg viewBox="0 0 1000 300" role="img" aria-labelledby="demo-text">
+      <g class="rails"></g>
+      <path class="now" d="M0 210 H1000"/>
+      <path class="ghost" id="way-good" d="M120 210 C200 210 210 90 300 90 H1000"/>
+      <path class="ghost" id="way-bad" d="M120 210 C200 210 210 90 300 90 H700 C790 90 800 210 880 210 H1000"/>
+      <path class="fox" id="run" d=""/>
+      <g class="stops">
+        <circle cx="300" cy="90" r="7"/><circle cx="520" cy="90" r="7"/><circle cx="700" cy="90" r="7"/>
+      </g>
+      <g class="names">
+        <text x="300" y="58">hazırlanır</text><text x="520" y="58">bir kez açılır</text><text x="700" y="58">denetlenir</text>
+        <text x="16" y="246" class="left">bugünkü sisteminiz</text>
+      </g>
+    </svg>
+    <div class="demo-side">
+      <p id="demo-text" aria-live="polite">Bir güncelleme seçin.</p>
+      <p class="actions">
+        <button type="button" class="button" data-kind="good">Sağlam güncelleme</button>
+        <button type="button" class="button second" data-kind="bad">Bozuk güncelleme</button>
+      </p>
+    </div>
+  </div>
+  <dl class="facts">
+    <div><dt>Yanda hazırlanır</dt><dd>Paketler çalışan sisteme değil, onun bir kopyasına kurulur. Siz işinize devam edersiniz.</dd></div>
+    <div><dt>Donanımınıza bakılır</dt><dd>Yeni çekirdek kurulmadan önce bilgisayarınızdaki aygıtları tanıyıp tanımadığı denetlenir.</dd></div>
+    <div><dt>Dosyalarınız ayrı durur</dt><dd>Eski sisteme dönmek ev klasörünüze dokunmaz. Onun kendi saatlik geçmişi vardır.</dd></div>
+  </dl>
+  <p class="measure">Çekirdek (kernel) için dört kanal var: Stable, Testing, Mainline ve LTS. Varsayılan Stable, Fedora'nın yayımladığı en yeni kararlı sürümü verir. 0.4.0 ile FoxAI Hello, kernel.org'daki en yeni sürümü ve kullandığınız serinin desteklenip desteklenmediğini de yazar.</p>
+</section>
+
+<section id="gorunum" class="wide" data-at="0.035">
+  <h2>Kendi renginizi seçin</h2>
+  <p class="measure">FoxAI Style, duvar kâğıdını seçtiğiniz renkle çizer ve bütün masaüstünü ona uydurur. Burada çizen de aynı formül.</p>
+  <div class="paper">
+    <canvas id="paper" width="1600" height="700" role="img" aria-label="Seçilen renkle çizilen duvar kâğıdı"></canvas>
+    <div class="paper-tools">
+      <div class="swatches" role="group" aria-label="Renk"></div>
+      <div class="forms" role="group" aria-label="Çizim">
+        <button type="button" data-form="trail" aria-pressed="true">İz</button>
+        <button type="button" data-form="rings" aria-pressed="false">Halkalar</button>
+        <button type="button" data-form="hills" aria-pressed="false">Tepeler</button>
+      </div>
+      <button type="button" id="tone" aria-pressed="true">Koyu</button>
+    </div>
+  </div>
+  <p class="measure">Dock'un boyu ve gizlenmesi, yazı ve işaretçi büyüklüğü, animasyon hızı ve pencere düğmelerinin yeri de orada. Beğendiğiniz hali bir adla saklar, tek tıkla geri getirirsiniz. Hepsi Plasma'nın kendi ayarlarıdır; Sistem Ayarları'nda da aynısını görürsünüz.</p>
+</section>
+
+<section id="gizlilik" data-at="0.96">
+  <h2>Kim dinliyor, ne hatırlanıyor</h2>
+  <figure class="shot"><img src="img/gizlilik.webp" width="1100" height="770" loading="lazy" alt="FoxAI Privacy: son dosyaları, pano geçmişini ve arama dizinini silen düğmeler"></figure>
+  <ul class="lines">
+    <li><strong>Mikrofon ve kamera.</strong> O anda hangi program kullanıyorsa adıyla görünür.</li>
+    <li><strong>Fotoğraflar.</strong> Çekildiği yeri ve telefonu silinmiş bir kopya çıkarır. Pikseller aynı kalır, aslı durur.</li>
+    <li><strong>Site adları.</strong> DNS sorguları şifrelenebilir. Seçtiğiniz sunucu yanıt vermezse eski ayara dönülür.</li>
+    <li><strong>İzler.</strong> Son dosyalar ve pano geçmişi tek yerden silinir ya da hiç tutulmaz.</li>
+    <li><strong>Programların izinleri.</strong> Flatpak programlarının dosyalarınıza, ağa ve aygıtlara ulaşmasını ya da kutusunun dışına çıkmasını kapatırsınız.</li>
+  </ul>
+  <div class="modem" id="modem">
+    <h3>Modem sizi tanıyor mu?</h3>
+    <p>Eve, otele ya da kafeye ikinci kez geldiniz. Wi-Fi ayarını seçin, modemin gördüğüne bakın.</p>
+    <p class="forms" role="group" aria-label="Wi-Fi adresi">
+      <button type="button" data-way="same" aria-pressed="true">Her ağda başka</button>
+      <button type="button" data-way="new" aria-pressed="false">Her bağlantıda yeni</button>
+    </p>
+    <table>
+      <thead><tr><td></td><th scope="col">İlk geliş</th><td></td><th scope="col">İkinci geliş</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Donanım adresi</th><td>7a:1c:e4:90:5b:22</td><td class="link"></td><td>7a:1c:e4:90:5b:22</td></tr>
+        <tr><th scope="row">IPv6 adresi</th><td>fe80::4d1a:93ff:20c7:b81e</td><td class="link"></td><td>fe80::4d1a:93ff:20c7:b81e</td></tr>
+        <tr><th scope="row">DHCP kimliği</th><td>0004 3c1c 7924 de06</td><td class="link"></td><td>0004 3c1c 7924 de06</td></tr>
+        <tr><th scope="row">Bilgisayarın adı</th><td>tilki-dizustu</td><td class="link"></td><td>tilki-dizustu</td></tr>
+      </tbody>
+    </table>
+    <p class="verdict" aria-live="polite">Modem: bu cihaz daha önce gelmişti.</p>
+    <p class="note">Değerler örnektir. Aynı ağdaki başka cihazlar bilgisayarın adını yazıcı arama ve KDE Connect üzerinden yine görebilir.</p>
+  </div>
+  <p class="measure">FoxAI programları kullanımınız hakkında hiçbir yere bilgi göndermez. Bu sayfa da çerez, sayaç ve dış kaynak kullanmaz.</p>
+</section>
+
+<section id="programlar" data-at="0.96">
+  <h2>İçinde gelen programlar</h2>
+  <p class="measure">Rust ile yazıldı, arayüzleri Türkçe. Hepsi ayrı pakettir, istemediğinizi kaldırırsınız.</p>
+  <ul class="program-list">
+    <li><img src="img/hello.svg" alt="" width="52" height="52"><div><h3>FoxAI Hello</h3><p>Güncellemeler, eski sisteme dönüş ve bellek kullanımı</p></div></li>
+    <li><img src="img/backup.svg" alt="" width="52" height="52"><div><h3>FoxAI Backup</h3><p>Ev klasörünün saatlik geçmişi, USB diske şifreli yedek</p></div></li>
+    <li><img src="img/driver.svg" alt="" width="52" height="52"><div><h3>FoxAI Driver</h3><p>NVIDIA sürücüsünü geri alınabilen bir güncelleme olarak kurar</p></div></li>
+    <li><img src="img/style.svg" alt="" width="52" height="52"><div><h3>FoxAI Style <span class="soon">0.4.0 ile</span></h3><p>Tema, renk, duvar kâğıdı, dock ve pencereler</p></div></li>
+    <li><img src="img/privacy.svg" alt="" width="52" height="52"><div><h3>FoxAI Privacy <span class="soon">0.4.0 ile</span></h3><p>Kamera, mikrofon, izler, ağ ve program izinleri</p></div></li>
+    <li><img src="img/security.svg" alt="" width="52" height="52"><div><h3>FoxAI Security</h3><p>Güvenlik duvarı, Secure Boot ve ağa açık programlar</p></div></li>
+    <li><img src="img/storage.svg" alt="" width="52" height="52"><div><h3>FoxAI Storage</h3><p>Diski ne dolduruyor, ne kayıpsız silinebilir</p></div></li>
+    <li><img src="img/time.svg" alt="" width="52" height="52"><div><h3>FoxAI Time <span class="soon">0.4.0 ile</span></h3><p>Hangi programda ne kadar kaldınız; siz açana kadar saymaz</p></div></li>
+  </ul>
+  <p class="measure">Dock ve başlatıcı da bizden. Başlatıcı programları, dosyaları ve ayarları bulur, hesap yapar, birim çevirir.</p>
+</section>
+
+<section id="kurulum" data-at="0.8">
+  <h2>Kurulum</h2>
+  <ol class="steps">
+    <li><strong>ISO'yu indirin</strong> ve sağlama toplamını sürüm sayfasındakiyle karşılaştırın.<code>sha256sum -c FoxAI-OS-*.sha256</code></li>
+    <li><strong>USB belleğe yazın.</strong> Fedora Media Writer bunu yapar. Bellekteki her şey silinir.</li>
+    <li><strong>Bilgisayarı USB'den açın.</strong> Kurucu dili, diski ve kullanıcıyı sorar. Siz seçmeden hiçbir diske dokunulmaz.</li>
+  </ol>
+  <h3>Gerekenler</h3>
+  <p class="measure">UEFI ile açılan 64 bit (x86_64) bir bilgisayar, 4 GB bellek, 40 GB disk ve kurulum boyunca internet. Paketler kurulurken Fedora'dan güncel halleriyle iner.</p>
+  <h3>Bilmeniz gerekenler</h3>
+  <p class="measure">FoxAI OS genç bir projedir. Kurulum, güncelleme, geri dönüş ve Secure Boot sanal makinelerde sınandı; gerçek bilgisayarlarda geniş çapta denenmedi. Önemli dosyalarınızın yedeği olmadan kurmayın.</p>
+  <p class="actions">
+    <a class="button" href="https://github.com/Can-5/foxai-os/releases/latest">FoxAI OS 0.3.0'ı indir</a>
+    <a class="plain" href="https://github.com/Can-5/foxai-os/issues">Sorun bildir</a>
+  </p>
+</section>
+</main>
+
+<footer>
+  <p>FoxAI OS, MIT lisanslıdır. Fedora Projesi'nin ya da KDE'nin ürünü değildir ve onlarca desteklenmez. Fedora, Red Hat'in markasıdır.</p>
+</footer>
+</body>
+</html>
