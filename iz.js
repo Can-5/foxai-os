@@ -288,8 +288,9 @@ const path = (d, cls) => {
     if (!file) return;
     worker?.terminate();
     if (!SIZES[file.size]) {
-      const gb = (file.size / 1e9).toLocaleString("tr", { maximumFractionDigits: 2 });
-      return say(`Bu, FoxAI OS 45'in bir ISO'su değil ya da yarım inmiş (${gb} GB). Yeniden indirin.`);
+      const [n, unit] = file.size >= 1e9 ? [file.size / 1e9, "GB"] : file.size >= 1e6 ? [file.size / 1e6, "MB"] : [file.size, "bayt"];
+      const size = `${n.toLocaleString("tr", { maximumFractionDigits: 2 })} ${unit}`;
+      return say(`Bu, FoxAI OS 45'in bir ISO'su değil ya da yarım inmiş (${size}). Yeniden indirin.`);
     }
     worker = new Worker("sha256.js");
     bar.hidden = false; bar.value = 0;
