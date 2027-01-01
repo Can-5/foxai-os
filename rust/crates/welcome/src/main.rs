@@ -1,4 +1,4 @@
-//! FoxAI Welcome: four short pages after the first sign-in. It changes only
+//! FoxAI Welcome: a few short pages after the first sign-in. It changes only
 //! what is pressed and can be closed on every page.
 
 use std::path::PathBuf;
@@ -6,7 +6,11 @@ use std::path::PathBuf;
 use eframe::egui::{self, Button, RichText, Sense, Stroke, Ui, pos2, vec2};
 use foxai_ui::theme::{self, palette, rgb};
 use foxai_ui::{Session, Worker, choice, heading, main_button, quiet, row, switch, title};
+use foxai_ui::bus::Ask;
+use foxai_update_core::dock::{Dock, Mode};
 use foxai_update_core::habits::Habits;
+use foxai_update_core::panel;
+use foxai_update_core::parts::Part;
 use foxai_update_core::look::{ACCENTS, Look, Tone};
 use foxai_update_core::state::write_atomic;
 use foxai_update_core::system::run;
@@ -14,13 +18,23 @@ use foxai_update_core::system::run;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Page {
     Hello,
+    Use,
     Look,
+    Desk,
+    Parts,
     Privacy,
     Places,
 }
 
-const PAGES: [(Page, &str); 4] =
-    [(Page::Hello, "Hoş geldiniz"), (Page::Look, "Görünüm"), (Page::Privacy, "Gizlilik"), (Page::Places, "Ne nerede")];
+const PAGES: [(Page, &str); 7] = [
+    (Page::Hello, "Hoş geldiniz"),
+    (Page::Use, "Kullanım"),
+    (Page::Look, "Görünüm"),
+    (Page::Desk, "Masaüstü"),
+    (Page::Parts, "Programlar"),
+    (Page::Privacy, "Gizlilik"),
+    (Page::Places, "Ne nerede"),
+];
 
 struct App {
     session: Session,
@@ -28,16 +42,32 @@ struct App {
     page: Page,
     look: Look,
     habits: Habits,
+    dock: Dock,
+    /// Plasma's panel hides itself. None while it could not be asked.
+    hidden: Option<bool>,
+    /// Which sets of programs are there.
+    parts: Vec<bool>,
+}
+
+/// What a page wants to be done.
+#[derive(Default)]
+struct Wish {
+    program: Option<&'static str>,
+    part: Option<(Part, bool)>,
+    hide: Option<bool>,
 }
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> App {
         App {
-            session: Session::alone(cc),
+            session: Session::new(cc),
             worker: Worker::new(cc.egui_ctx.clone()),
             page: Page::Hello,
             look: Look::now(),
             habits: Habits::now(),
+            dock: Dock::load(),
+            hidden: panel::hides().ok(),
+            parts: installed(),
         }
     }
 
@@ -50,20 +80,29 @@ impl App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        self.session.listen(ui);
+        // After each job of the service there is a new report.
+        if self.session.listen(ui) {
+            self.parts = installed();
+        }
         if self.worker.listen(&mut self.session) && !self.worker.busy() {
             self.look = Look::now();
             self.habits = Habits::now();
+            self.dock = Dock::load();
+            self.hidden = panel::hides().ok();
         }
         let (mut look, mut habits) = (self.look.clone(), self.habits);
-        let (mut next, mut program) = (None, None);
+        let (mut next, mut wish, mut dock) = (None, Wish::default(), self.dock);
+        let (hidden, parts) = (self.hidden, self.parts.clone());
         let busy = self.worker.busy();
-        self.session.frame(ui, "FoxAI OS", &PAGES, &mut self.page, |_, ui, page| {
+        self.session.frame(ui, "FoxAI OS", &PAGES, &mut self.page, |s, ui, page| {
             match page {
                 Page::Hello => hello_page(ui),
+                Page::Use => use_page(ui, &mut dock, &parts, s.job.is_some(), &mut wish),
                 Page::Look => look_page(ui, &mut look),
-                Page::Privacy => privacy_page(ui, &mut habits, busy, &mut program),
-                Page::Places => program = places_page(ui),
+                Page::Desk => desk_page(ui, &mut dock, hidden, busy, &mut wish),
+                Page::Parts => parts_page(ui, &parts, s.job.is_some(), &mut wish),
+                Page::Privacy => privacy_page(ui, &mut habits, busy, &mut wish.program),
+                Page::Places => wish.program = places_page(ui),
             }
             ui.add_space(20.0);
             let place = PAGES.iter().position(|p| p.0 == page).unwrap_or(0);
@@ -89,10 +128,46 @@ impl eframe::App for App {
             let old = std::mem::replace(&mut self.habits, habits);
             self.worker.start(&mut self.session, "Ayar değiştiriliyor", move || habits.apply(old).map(|()| String::new()));
         }
-        if let Some(program) = program {
+        if dock != self.dock {
+            let old = std::mem::replace(&mut self.dock, dock);
+            self.worker.start(&mut self.session, "Masaüstü değiştiriliyor", move || {
+                dock.change(old)?;
+                let told = reload();
+                if dock.shown != old.shown {
+                    panel::with_tasks(!dock.shown)?;
+                }
+                if dock.island != old.island {
+                    panel::with_clock(!dock.island)?;
+                }
+                told.map(|()| String::new())
+            });
+        }
+        if let Some(hide) = wish.hide {
+            self.hidden = Some(hide);
+            self.worker.start(&mut self.session, "Panel değiştiriliyor", move || panel::hide(hide).map(|()| String::new()));
+        }
+        if let Some((part, on)) = wish.part {
+            self.session.start(if on { "Programlar kuruluyor" } else { "Programlar kaldırılıyor" }, Ask::Part(part.name(), on));
+        }
+        if let Some(program) = wish.program {
             self.start(program);
         }
     }
+}
+
+fn installed() -> Vec<bool> {
+    Part::ALL.iter().map(|p| p.0.installed()).collect()
+}
+
+/// The shell reads its settings again.
+fn reload() -> anyhow::Result<()> {
+    run("busctl", &["--user", "call", "org.foxai.Shell", "/org/foxai/Shell", "org.foxai.Shell1", "Reload"])
+        .map(drop)
+        .map_err(|_| anyhow::anyhow!("Kaydedildi, FoxAI Shell yeniden başlayınca geçerli olur"))
+}
+
+fn has(parts: &[bool], part: Part) -> bool {
+    Part::ALL.iter().position(|p| p.0 == part).and_then(|i| parts.get(i)).copied().unwrap_or(false)
 }
 
 /// The trail of the fox, which draws itself once.
@@ -137,6 +212,80 @@ fn hello_page(ui: &mut Ui) {
         ui.separator();
         ui.label(RichText::new(name).font(theme::strong(theme::BODY)));
         quiet(ui, text);
+    }
+}
+
+fn use_page(ui: &mut Ui, dock: &mut Dock, parts: &[bool], busy: bool, wish: &mut Wish) {
+    title(ui, "Bilgisayarı ne için kullanacaksınız?");
+    quiet(ui, "Mod hemen başlar ve siz değiştirene kadar sürer. Başlatıcıya \"oyun modu\" ya da \"normal mod\" yazarak da geçersiniz. Ayarlarınız değişmez, moddan çıkınca her şey eski haline döner.");
+    for (mode, _, name, about) in Mode::ALL {
+        ui.separator();
+        if ui.add(egui::RadioButton::new(dock.mode == mode, RichText::new(name).font(theme::strong(theme::BODY)))).clicked() {
+            dock.mode = mode;
+        }
+        quiet(ui, about);
+    }
+    let part = match dock.mode {
+        Mode::Game => Part::Game,
+        Mode::Code => Part::Code,
+        _ => return,
+    };
+    if has(parts, part) {
+        return;
+    }
+    let Some((_, _, name, about, size)) = Part::ALL.iter().find(|p| p.0 == part) else { return };
+    heading(ui, "Bu mod için programlar");
+    quiet(ui, format!("{about}. Diskte {size} yer tutar, kurulum için parolanız sorulur."));
+    if ui.add_enabled(!busy, Button::new(format!("{name} kur"))).clicked() {
+        wish.part = Some((part, true));
+    }
+}
+
+fn desk_page(ui: &mut Ui, dock: &mut Dock, hidden: Option<bool>, busy: bool, wish: &mut Wish) {
+    title(ui, "Masaüstü");
+    quiet(ui, "İstediğinizi açın, istemediğinizi kapatın. Hepsi hemen değişir ve geri alınır.");
+    ui.add_space(6.0);
+    for (on, name, about) in [
+        (&mut dock.shown, "Dock", "Altta duran program çubuğu. Kapatınca başlat menüsü ve görev çubuğu üstteki panele gelir."),
+        (&mut dock.island, "Ada", "Üstte ortada duran küçük siyah ada: saat, çalan müzik, süren işler ve pil. Tıklayınca açılır, müziği oradan durdurursunuz."),
+    ] {
+        ui.separator();
+        if switch(ui, *on, !busy, name, about) {
+            *on = !*on;
+        }
+    }
+    ui.separator();
+    let Some(hidden) = hidden else {
+        quiet(ui, "Plasma paneline şu anda ulaşılamıyor.");
+        return;
+    };
+    if switch(ui, !hidden, !busy, "Üst panel", "Bildirimler, ağ ve ses buradadır. Kapalıyken gizlenir, işaretçiyi üst kenara götürünce çıkar.") {
+        wish.hide = Some(!hidden);
+    }
+}
+
+fn parts_page(ui: &mut Ui, parts: &[bool], busy: bool, wish: &mut Wish) {
+    title(ui, "Programlar");
+    quiet(ui, "Diskte yer kalsın diye bunlar kurulumla gelmez ya da tek tıkla kaldırılır. Değişiklik için parolanız sorulur ve internet gerekir.");
+    ui.add_space(6.0);
+    for (i, (part, _, name, about, size)) in Part::ALL.into_iter().enumerate() {
+        let there = parts.get(i).copied().unwrap_or(false);
+        ui.separator();
+        row(ui, |ui| {
+            if ui.add_enabled(!busy, Button::new(if there { "Kaldır" } else { "Kur" })).clicked() {
+                wish.part = Some((part, !there));
+            }
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.label(RichText::new(name).font(theme::strong(theme::BODY)));
+                quiet(ui, format!("{about}, {size}"));
+            });
+        });
+        if part == Part::Keys && there {
+            quiet(ui, "Her programda ses çıkması için MechKeys klavyenize erişim ister. Bu erişim açıkken çalıştırdığınız her program tuşları okuyabilir; program bunu size anlatır ve kararı size bırakır.");
+            if ui.button("MechKeys'i aç").clicked() {
+                wish.program = Some("mechkeys-desktop");
+            }
+        }
     }
 }
 

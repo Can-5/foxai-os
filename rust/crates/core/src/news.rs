@@ -75,6 +75,7 @@ mod tests {
                 devices: vec![],
                 notes: vec![],
                 seen: Default::default(),
+                changes: Default::default(),
             })
             .collect();
         Report {

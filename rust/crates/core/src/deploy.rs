@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail};
 use crate::channel::{Channel, PARTS, installed_parts};
 use crate::check::FOXAI_REPO;
 use crate::driver::Wish;
+use crate::changes::{Changes, inventory};
 use crate::hardware::{self, Aliases, Device, Seen};
 use crate::signing::{self, Key};
 use crate::state::{Deployment, State, Status, write_atomic};
@@ -57,6 +58,7 @@ pub fn register_running(sys: &System, state: &mut State) -> Result<String> {
         devices: vec![],
         notes: vec![],
         seen: Default::default(),
+        changes: Default::default(),
     });
     state.log(now(), &id, "Çalışan sistem kaydedildi");
     state.save(Path::new(STATE))?;
@@ -163,6 +165,7 @@ pub fn stage(channel: Channel, force: bool, wish: Option<Wish>, say: &dyn Fn(&st
         devices: vital,
         notes: built.notes.clone(),
         seen: Seen::with(other),
+        changes: built.changes,
     });
     let extra = wish.map(|w| format!(", ekran kartı sürücüsü {}", w.name())).unwrap_or_default();
     state.log(now(), &id, format!("Hazırlandı, kernel {}{extra}", built.release));
@@ -214,6 +217,7 @@ struct Built {
     release: String,
     contents: String,
     notes: Vec<String>,
+    changes: Changes,
 }
 
 fn build(
@@ -350,7 +354,8 @@ fn build(
         }
     }
     add_missing_var(&root, &next)?;
-    Ok(Built { release, contents: packages(Some(&root), false)?, notes })
+    let changes = Changes::between(&inventory(None)?, &inventory(Some(&root))?);
+    Ok(Built { release, contents: packages(Some(&root), false)?, notes, changes })
 }
 
 fn mount_next(sys: &System, id: &str, next: &Path) -> Result<String> {

@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 use foxai_ui::bus::Ask;
-use foxai_ui::{RESTART, Session};
+use foxai_ui::{RESTART, Session, Worker};
 
 use crate::usage::Usage;
 use crate::{pages, track};
@@ -37,6 +37,8 @@ pub struct View {
     pub question: Option<Question>,
     pub usage: Usage,
     pub search: String,
+    /// The user asked for a report about problems.
+    pub report: bool,
     measured: Option<Instant>,
 }
 
@@ -44,11 +46,12 @@ pub struct App {
     session: Session,
     page: Page,
     view: View,
+    worker: Worker,
 }
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> App {
-        App { session: Session::new(cc), page: Page::Update, view: View::default() }
+        App { session: Session::new(cc), page: Page::Update, view: View::default(), worker: Worker::new(cc.egui_ctx.clone()) }
     }
 
     fn questions(&mut self, ctx: &egui::Context) {
@@ -86,6 +89,10 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.session.listen(ui);
+        self.worker.listen(&mut self.session);
+        if std::mem::take(&mut self.view.report) {
+            self.worker.start(&mut self.session, "Rapor hazırlanıyor", crate::report::write);
+        }
         let view = &mut self.view;
         if self.page == Page::Resources {
             if view.measured.is_none_or(|t| t.elapsed() >= Duration::from_secs(2)) {

@@ -2,6 +2,7 @@
 
 mod app;
 mod pages;
+mod report;
 mod track;
 mod usage;
 

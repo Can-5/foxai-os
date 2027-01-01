@@ -30,6 +30,7 @@ pub enum Ask {
     ForgetMoment(u64),
     KeepHistory(bool),
     Tidy(&'static str),
+    Part(&'static str, bool),
     Restart,
 }
 
@@ -135,6 +136,7 @@ fn call(bus: &Connection, ask: Ask) -> zbus::Result<()> {
         Ask::ForgetMoment(m) => service!("ForgetMoment", &(m,)),
         Ask::KeepHistory(on) => service!("KeepHistory", &(on,)),
         Ask::Tidy(name) => service!("Tidy", &(name,)),
+        Ask::Part(name, on) => service!("SetPart", &(name, on)),
         Ask::Pause(days) => service!("Pause", &(days,)),
         Ask::Restart => bus.call_method(
             Some("org.freedesktop.login1"),

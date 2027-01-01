@@ -8,6 +8,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+anyhow.workspace = true
 foxai-ui = { path = "../ui" }
 foxai-update-core = { path = "../core" }
 eframe.workspace = true

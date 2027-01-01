@@ -150,6 +150,18 @@ impl Canvas {
         self.map.stroke_path(&path, &paint, &stroke, Transform::from_scale(self.scale, self.scale), None);
     }
 
+    pub fn triangle(&mut self, [a, b, c]: [(f32, f32); 3], rgb: Rgb) {
+        let mut path = PathBuilder::new();
+        path.move_to(a.0, a.1);
+        path.line_to(b.0, b.1);
+        path.line_to(c.0, c.1);
+        path.close();
+        let Some(path) = path.finish() else { return };
+        let mut paint = Paint { anti_alias: true, ..Paint::default() };
+        paint.set_color(color(rgb, 1.0));
+        self.map.fill_path(&path, &paint, FillRule::Winding, Transform::from_scale(self.scale, self.scale), None);
+    }
+
     /// `y` is the middle of the line.
     pub fn text(&mut self, fonts: &Fonts, text: &str, x: f32, y: f32, size: f32, strong: bool, rgb: Rgb) {
         let font = fonts.pick(strong);

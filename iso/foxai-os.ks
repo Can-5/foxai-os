@@ -69,6 +69,31 @@ power-profiles-daemon
 -kmail-account-wizard
 -akonadi-import-wizard
 -grantlee-editor
+# Large and seldom needed. FoxAI Welcome and "foxai-update parca" bring the
+# office programs back in one step, the store has the others.
+-libreoffice*
+-java-*
+-digikam*
+-k3b*
+-krdc*
+-krfb*
+-kolourpaint*
+-kmines
+-kmahjongg
+-kpat
+-neochat
+-elisa-player
+-kamoso
+# Shifts between old maps of single countries, 800 MB of them.
+-proj-data-*
+-plasma-workspace-wallpapers
+# Containers belong to the set for programmers.
+-podman*
+-toolbox
+-skopeo
+-buildah
+-qemu-user-static*
+-python3-botocore
 %end
 
 %post

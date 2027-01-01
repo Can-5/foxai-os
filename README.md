@@ -17,8 +17,8 @@ Packages, kernels and signatures come from Fedora. FoxAI OS adds:
 | `foxai-style` | Theme, accent colour, wallpapers drawn in that colour, dock, windows; whole looks kept under a name |
 | `foxai-privacy` | Who uses camera and microphone, traces, encrypted DNS, rights of Flatpak programs, photos without their place |
 | `foxai-time` | Time per program, off until switched on, never leaves the computer |
-| `foxai-welcome` | Four short pages after the first sign-in |
-| `foxai-shell` | Dock on every screen and a launcher that also finds files and settings, does sums and converts units; Plasma keeps wallpaper, notifications and tray in a slim panel |
+| `foxai-welcome` | First sign-in: modes, look, dock, island, panel, sets of programs, privacy |
+| `foxai-shell` | Dock on every screen and a launcher that also finds files, settings and signs, does sums, converts units, locks and switches off; Plasma keeps wallpaper, notifications and tray in a slim panel |
 | `foxai-store` | [FoxCenter](https://github.com/Can-5/foxcenter) under the name FoxAI Store |
 | `foxai-apps` | Our own programs, see [below](#our-own-programs) |
 | `foxai-release` | Names the system FoxAI OS, without replacing Fedora's release packages; brings the FoxAI package source and its key |
@@ -73,6 +73,35 @@ Automatic work does not begin on battery, on a metered connection, under load
 or while a game launcher (Steam, Wine, gamescope, GameMode) runs. Games started
 in another way are not recognised; the work then only gets processor time that
 nothing else wants.
+
+## Modes and parts
+
+After the first sign-in FoxAI Welcome asks what the computer is for. It can be
+opened again at any time, and the launcher understands "oyun modu" as well.
+
+| Mode | While it lasts |
+|---|---|
+| Game | Performance power profile, no notifications, the screen stays on |
+| Programming | The computer does not fall asleep by itself |
+| Laptop | Power saving profile, the battery always shown in the island |
+
+A mode changes no setting. The shell borrows these things from the services of
+the desktop, which take them back when the mode or the shell ends.
+
+The dock, the island (time, music, running jobs, battery) and Plasma's panel can
+each be switched off. Without the dock the panel gets a start menu and a task bar.
+
+To save room the installer leaves out LibreOffice, Java, digiKam, containers,
+Plasma's wallpapers and tables for old national maps: 5.4 instead of 8.2 GB of
+packages. `foxai-update parca ekle ofis` or FoxAI Welcome brings a set:
+
+| Set | Programs |
+|---|---|
+| `ofis` | LibreOffice Writer, Calc, Impress |
+| `kodlama` | git, gcc, make, cmake, gdb, podman, toolbox |
+| `oyun` | GameMode, MangoHud, gamescope |
+| `klavye` | MechKeys |
+| `uygulamalar` | Evrak, Tutanak, Kroki, Tezgâh, Buyur |
 
 ## Your files
 
@@ -182,6 +211,9 @@ foxai-update durum | denetle | hazirla | geri-al | kanallar | kanal <ad> | gecmi
 foxai-update aygitlar | surucu <nvidia|nouveau> | anahtar | guvenlik [düzeltme]
 foxai-update dosyalar [al | ac | kapat | sil <kayıt>]   # history of /home
 foxai-update yer-ac [paketler | gunluk | cokme]         # what the system can do without
+foxai-update fark [kurulum]             # packages that an update changes
+foxai-update parca [ekle|cikar <set>]   # sets of programs
+foxai-update rapor                      # a report for whoever helps, without names and addresses
 foxai-shell ac                    # opens the launcher; the Meta key does the same
 ```
 
@@ -218,6 +250,7 @@ separate from the root; on a disk without that, `foxai-update` explains why it c
 tests/vm/all.sh                   # updates, failures, rights, recovery, Secure Boot, drivers
 tests/vm/nvidia.sh                # driver build for a new kernel
 tests/vm/privacy.sh               # DNS, names, Wi-Fi address, rights
+node tests/site.mjs                 # the site: sums, releases, files
 tests/iso/packages.sh             # can the installer's package list be installed
 tests/iso/install.sh install      # unattended installation in a VM
 tests/iso/install.sh check

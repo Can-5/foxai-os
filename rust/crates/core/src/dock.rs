@@ -17,13 +17,50 @@ pub struct Dock {
     pub everywhere: bool,
     /// Counts for FoxAI Time which program is in front.
     pub count: bool,
+    /// There is a dock at all. Without it Plasma's panel has the task bar.
+    pub shown: bool,
+    /// The island at the top of the screen.
+    pub island: bool,
+    pub mode: Mode,
+}
+
+/// What the computer is used for now. The shell holds what belongs to a mode,
+/// so all of it ends with the mode, or with the shell.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Normal,
+    Game,
+    Code,
+    Laptop,
+}
+
+impl Mode {
+    pub const ALL: [(Mode, &str, &str, &str); 4] = [
+        (Mode::Normal, "normal", "Normal", "Plasma'nın kendi ayarları geçerlidir."),
+        (Mode::Game, "oyun", "Oyun modu", "Bildirimler susar, ekran kararmaz, bilgisayar uyumaz. Performans profili olan bilgisayarlarda işlemci tam hızda çalışır."),
+        (Mode::Code, "kodlama", "Kodlama modu", "Uzun derlemeler yarıda kalmasın diye bilgisayar kendiliğinden uyumaz. Ekran yine kararabilir."),
+        (Mode::Laptop, "laptop", "Laptop modu", "Pil uzun gitsin diye işlemci tasarruf eder. Adada pil yüzdesi hep görünür."),
+    ];
+
+    pub fn name(self) -> &'static str {
+        Mode::ALL.iter().find(|m| m.0 == self).map_or("", |m| m.1)
+    }
+
+    pub fn label(self) -> &'static str {
+        Mode::ALL.iter().find(|m| m.0 == self).map_or("", |m| m.2)
+    }
+
+    pub fn parse(name: &str) -> Option<Mode> {
+        Mode::ALL.iter().find(|m| m.1 == name).map(|m| m.0)
+    }
 }
 
 pub const ICONS: [(u32, &str); 4] = [(32, "Küçük"), (40, "Orta"), (52, "Büyük"), (64, "Çok büyük")];
 
 impl Default for Dock {
     fn default() -> Dock {
-        Dock { icon: 40, hide: false, everywhere: true, count: false }
+        Dock { icon: 40, hide: false, everywhere: true, count: false, shown: true, island: false, mode: Mode::Normal }
     }
 }
 
@@ -57,6 +94,27 @@ impl Dock {
         d
     }
 
+    /// Saves what differs from `old` and leaves the rest as it is by now: the
+    /// launcher, FoxAI Style and FoxAI Welcome may all be open.
+    pub fn change(self, old: Dock) -> Result<()> {
+        self.over(old, Dock::load()).save()
+    }
+
+    fn over(self, old: Dock, now: Dock) -> Dock {
+        fn pick<T: PartialEq>(new: T, old: T, now: T) -> T {
+            if new == old { now } else { new }
+        }
+        Dock {
+            icon: pick(self.icon, old.icon, now.icon),
+            hide: pick(self.hide, old.hide, now.hide),
+            everywhere: pick(self.everywhere, old.everywhere, now.everywhere),
+            count: pick(self.count, old.count, now.count),
+            shown: pick(self.shown, old.shown, now.shown),
+            island: pick(self.island, old.island, now.island),
+            mode: pick(self.mode, old.mode, now.mode),
+        }
+    }
+
     pub fn save(&self) -> Result<()> {
         write_atomic(&folder().join("ayar"), self.text().as_bytes())?;
         let _ = fs::remove_file(folder().join("tek-ekran"));
@@ -64,7 +122,10 @@ impl Dock {
     }
 
     fn text(&self) -> String {
-        format!("simge={}\ngizlen={}\nbutun-ekranlar={}\nsure={}\n", self.icon, self.hide, self.everywhere, self.count)
+        format!(
+            "simge={}\ngizlen={}\nbutun-ekranlar={}\nsure={}\ngorunsun={}\nada={}\nmod={}\n",
+            self.icon, self.hide, self.everywhere, self.count, self.shown, self.island, self.mode.name()
+        )
     }
 
     /// Lines it does not know change nothing.
@@ -77,6 +138,9 @@ impl Dock {
                 "gizlen" => d.hide = yes,
                 "butun-ekranlar" => d.everywhere = yes,
                 "sure" => d.count = yes,
+                "gorunsun" => d.shown = yes,
+                "ada" => d.island = yes,
+                "mod" => d.mode = Mode::parse(value.trim()).unwrap_or_default(),
                 _ => {}
             }
         }
@@ -89,11 +153,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_window_writes_only_what_it_changed() {
+        let old = Dock::default();
+        // Meanwhile the launcher began the game mode.
+        let now = Dock { mode: Mode::Game, ..old };
+        let new = Dock { island: true, ..old };
+        assert_eq!(new.over(old, now), Dock { mode: Mode::Game, island: true, ..old });
+    }
+
+    #[test]
     fn settings_round_trip() {
-        let d = Dock { icon: 52, hide: true, everywhere: false, count: true };
+        let d = Dock { icon: 52, hide: true, everywhere: false, count: true, shown: false, island: true, mode: Mode::Game };
         assert_eq!(Dock::parse(&d.text()), d);
         assert_eq!(Dock::parse(""), Dock::default());
         assert_eq!(Dock::parse("simge=9999\ngizlen=yes\nx\n=\n").icon, 96);
         assert_eq!(Dock::parse("simge=-1").icon, 40);
+        // A file of an older version has neither: the dock stays.
+        let old = Dock::parse("simge=40\nmod=yok\n");
+        assert!(old.shown && !old.island && old.mode == Mode::Normal);
     }
 }

@@ -16,6 +16,7 @@ use foxai_update_core::driver::Wish;
 use foxai_update_core::hardware;
 use foxai_update_core::history;
 use foxai_update_core::news::news;
+use foxai_update_core::parts::Part;
 use foxai_update_core::policy::{self, Mode, Policy};
 use foxai_update_core::privacy::Choice;
 use foxai_update_core::report::Report;
@@ -48,8 +49,11 @@ FoxAI OS güncelleme aracı
   foxai-update dosyalar sil <kayıt>  Bir kaydı siler; hepsi yazılırsa tümünü
   foxai-update dosyalar ac | kapat   Saatlik kayıtları açar ya da kapatır
   foxai-update yer-ac [ad]           Silinebilecek sistem dosyaları (paketler, gunluk, cokme)
+  foxai-update parca [ekle|cikar <ad>]  Program kümeleri (ofis, kodlama, oyun, klavye, uygulamalar)
   foxai-update kurtarma              Metin ekranında kurtarma menüsü
   foxai-update gecmis                Yapılanların listesi
+  foxai-update fark [kurulum]        Bir güncellemenin değiştirdiği paketler
+  foxai-update rapor                 Yardım isterken paylaşılacak, kişisel bilgi içermeyen özet
 
 Hazırlanan güncelleme bilgisayar yeniden başlayınca bir kez denenir. Sağlıklı
 açılmazsa eski sistem kendiliğinden geri gelir.
@@ -73,7 +77,7 @@ fn real_main() -> Result<()> {
     let args: Vec<String> =
         std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    if let ["hazirla" | "hazırla" | "geri-al" | "kanal" | "denetle" | "kip" | "duraklat" | "temizle" | "otomatik" | "kurtarma" | "surucu" | "sürücü" | "anahtar", ..] | ["dosyalar" | "yer-ac" | "yer-aç", _, ..] = args.as_slice() {
+    if let ["hazirla" | "hazırla" | "geri-al" | "kanal" | "denetle" | "kip" | "duraklat" | "temizle" | "otomatik" | "kurtarma" | "surucu" | "sürücü" | "anahtar", ..] | ["dosyalar" | "yer-ac" | "yer-aç" | "parca" | "parça", _, ..] = args.as_slice() {
         system::require_root()?;
     }
     match args.as_slice() {
@@ -84,6 +88,9 @@ fn real_main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&Report::collect()?)?);
         }
         ["gecmis" | "geçmiş"] => history()?,
+        ["fark"] => difference(None)?,
+        ["fark", id] => difference(Some(id))?,
+        ["rapor"] => print!("{}", foxai_update_core::trouble::text()?),
         ["kanallar"] => channels()?,
         ["kanal", name] => {
             let channel = Channel::parse(name)?;
@@ -161,6 +168,12 @@ fn real_main() -> Result<()> {
             }
         }
         ["yer-ac" | "yer-aç", name] => println!("Açılan yer: {}", human(Junk::parse(name)?.remove()?)),
+        ["parca" | "parça"] => {
+            for (part, name, title, about, size) in Part::ALL {
+                println!("{} {name:<12} {title}: {about} ({size})", if part.installed() { "*" } else { " " });
+            }
+        }
+        ["parca" | "parça", what @ ("ekle" | "cikar" | "çıkar"), name] => println!("{}", Part::parse(name)?.set(*what == "ekle")?),
         ["kurtarma"] => {
             private_mounts()?;
             menu::run()?;
@@ -374,6 +387,29 @@ fn history() -> Result<()> {
     for e in &state.history {
         let when = system::run("date", &["-d", &format!("@{}", e.time), "+%Y-%m-%d %H:%M"])?;
         println!("{}  {}  {}", when.trim(), e.id, e.text);
+    }
+    Ok(())
+}
+
+/// Of the update that waits, or else of the newest system.
+fn difference(id: Option<&str>) -> Result<()> {
+    let state = State::load(Path::new(STATE))?;
+    let of = match id {
+        Some(id) => Some(state.get(id).with_context(|| format!("{id} adında bir kurulum yok"))?),
+        None => state.with_status(Status::Staged).or(state.deployments.last()),
+    };
+    let Some(d) = of else { bail!("Henüz hazırlanmış güncelleme yok") };
+    if d.changes.0.is_empty() {
+        println!("{} için değişiklik listesi yok", d.id);
+        return Ok(());
+    }
+    println!("{}: {}", d.id, d.changes.summary());
+    for c in &d.changes.0 {
+        match (c.old.as_str(), c.new.as_str()) {
+            ("", new) => println!("+ {} {new}", c.name),
+            (old, "") => println!("- {} {old}", c.name),
+            (old, new) => println!("  {} {old} -> {new}", c.name),
+        }
     }
     Ok(())
 }

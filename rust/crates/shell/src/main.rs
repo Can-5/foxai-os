@@ -4,7 +4,9 @@
 
 mod answers;
 mod bus;
+mod island;
 mod launch;
+mod mode;
 mod paint;
 mod time;
 mod view;
@@ -20,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use foxai_update_core::usage;
-use foxai_update_core::dock::{self, Dock as Settings};
+use foxai_update_core::dock::{self, Dock as Settings, Mode};
 use foxai_update_core::state::{State, Status};
 use smithay_client_toolkit::activation::{ActivationHandler, ActivationState, RequestData};
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, Region};
@@ -45,6 +47,7 @@ use smithay_client_toolkit::shm::{Shm, ShmHandler, slot::SlotPool};
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
 
 use foxai_update_core::apps::{self, App};
+use island::{Island, Touch};
 use paint::{Canvas, Fonts, Icons};
 use view::{Badge, Choice, Dock, Grid, Item, Menu};
 use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notification_v1::ExtIdleNotificationV1;
@@ -97,6 +100,11 @@ pub struct Shell {
     badges: HashMap<String, Badge>,
     /// Who reported them.
     reporters: Vec<(String, String)>,
+    island: Island,
+    island_panel: Option<Panel>,
+    /// Music and battery are followed from the first island on.
+    island_followed: bool,
+    keeper: std::sync::mpsc::Sender<(Mode, bool)>,
     clock: time::Clock,
     notifier: Option<ExtIdleNotifierV1>,
     idle: Option<ExtIdleNotificationV1>,
@@ -184,6 +192,8 @@ fn run() -> Result<()> {
                     }
                     bus::Call::Badge(from, app, badge) => shell.set_badge(from, app, badge),
                     bus::Call::Gone(name) => shell.forget_badges(&name),
+                    bus::Call::Track(t) => shell.island_change(|i| i.track = t),
+                    bus::Call::Power(p) => shell.island_change(|i| i.power = p),
                     bus::Call::Files(search, paths) => shell.files_found(search, &paths),
                 }
             }
@@ -224,6 +234,10 @@ fn run() -> Result<()> {
         set: Settings::load(),
         badges: HashMap::new(),
         reporters: vec![],
+        island: Island::default(),
+        island_panel: None,
+        island_followed: false,
+        keeper: mode::keeper(),
         clock: time::Clock::default(),
         notifier: time::bind(&globals, &qh),
         idle: None,
@@ -257,6 +271,10 @@ fn run() -> Result<()> {
         eprintln!("KWin pencere listesini vermedi, dock yalnızca başlatıcı olarak çalışıyor");
     }
     shell.windows_changed();
+    if shell.set.mode != Mode::Normal {
+        let _ = shell.keeper.send((shell.set.mode, false));
+    }
+    shell.place_island();
     while !shell.exit {
         events.dispatch(None, &mut shell)?;
         shell.draw_all()?;
@@ -334,7 +352,7 @@ impl Shell {
         for d in &mut self.docks {
             d.panel.stale = true;
         }
-        for p in [&mut self.launcher_panel, &mut self.menu_panel].into_iter().flatten() {
+        for p in [&mut self.launcher_panel, &mut self.menu_panel, &mut self.island_panel].into_iter().flatten() {
             p.stale = true;
         }
     }
@@ -362,6 +380,10 @@ impl Shell {
             d.panel.resize((d.dock.width, view::dock_height(self.set.icon)));
         }
         self.count_front();
+        let furthest = self.badges.values().filter_map(|b| b.progress).reduce(f32::max);
+        if furthest != self.island.progress {
+            self.island_change(|i| i.progress = furthest);
+        }
     }
 
     /// Tells the clock which program is in front now.
@@ -387,8 +409,11 @@ impl Shell {
     }
 
     fn reload(&mut self) {
-        let counted = self.set.count;
+        let (counted, mode) = (self.set.count, self.set.mode);
         self.set = Settings::load();
+        if self.set.mode != mode {
+            let _ = self.keeper.send((self.set.mode, true));
+        }
         // Deleting and then switching off must not leave a new file.
         if counted && (self.set.count || !usage::days(&usage::folder()).is_empty()) {
             self.clock.save(Instant::now());
@@ -408,6 +433,7 @@ impl Shell {
             d.out = true;
         }
         self.place_docks();
+        self.place_island();
         self.hide_later();
     }
 
@@ -476,10 +502,96 @@ impl Shell {
         }
     }
 
+    /// Opens or closes the island as the settings say.
+    fn place_island(&mut self) {
+        let screen = self.outputs.outputs().find(|o| size_of(&self.outputs, o).is_some());
+        let (true, Some(screen)) = (self.set.island, screen) else {
+            self.island_panel = None;
+            return;
+        };
+        self.island.mode = self.set.mode;
+        self.tell_time();
+        if let Some(p) = &mut self.island_panel {
+            p.stale = true;
+            return;
+        }
+        match Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Top, "island", island::SIZE, Some(&screen)) {
+            Ok(p) => {
+                p.layer.set_anchor(Anchor::TOP);
+                // It lies on Plasma's panel instead of below it.
+                p.layer.set_exclusive_zone(-1);
+                p.layer.commit();
+                self.island_panel = Some(p);
+            }
+            Err(e) => eprintln!("Ada açılamadı: {e:#}"),
+        }
+        if !std::mem::replace(&mut self.island_followed, true) {
+            bus::follow_island(self.tell.clone());
+            let timer = Timer::from_duration(next_minute());
+            let _ = self.loop_handle.insert_source(timer, |_, (), shell| {
+                shell.tell_time();
+                TimeoutAction::ToDuration(next_minute())
+            });
+        }
+    }
+
+    fn tell_time(&mut self) {
+        const DAYS: [&str; 7] = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+        const MONTHS: [&str; 12] =
+            ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+        let now = jiff::Zoned::now();
+        let day = DAYS[now.weekday().to_monday_zero_offset() as usize];
+        let month = MONTHS[now.month() as usize - 1];
+        let (clock, date) = (format!("{:02}:{:02}", now.hour(), now.minute()), format!("{} {month} {day}", now.day()));
+        self.island_change(|i| (i.clock, i.date) = (clock, date));
+    }
+
+    fn island_change(&mut self, change: impl FnOnce(&mut Island)) {
+        change(&mut self.island);
+        if let Some(p) = &mut self.island_panel {
+            p.stale = true;
+        }
+    }
+
+    fn turn_island(&mut self, open: bool) {
+        let still = foxai_update_core::kconfig::read("kdeglobals", "KDE", "AnimationDurationFactor").is_some_and(|f| f.trim() == "0");
+        if !self.island.turn(open, still, Instant::now()) {
+            return;
+        }
+        self.island_change(|_| {});
+        let timer = Timer::from_duration(Duration::from_millis(16));
+        let _ = self.loop_handle.insert_source(timer, |_, (), shell| {
+            shell.island_change(|_| {});
+            if shell.island.moving(Instant::now()) { TimeoutAction::ToDuration(Duration::from_millis(16)) } else { TimeoutAction::Drop }
+        });
+    }
+
+    fn press_island(&mut self, at: (f64, f64)) {
+        let button = match self.island.touch(at) {
+            Touch::Open => return self.turn_island(true),
+            Touch::Close => return self.turn_island(false),
+            Touch::Previous => "Previous",
+            Touch::Play => "PlayPause",
+            Touch::Next => "Next",
+        };
+        if let Some(t) = &self.island.track {
+            bus::control(t.player.clone(), button);
+        }
+    }
+
+    fn set_mode(&mut self, mode: Mode) {
+        self.set.mode = mode;
+        self.save_settings();
+        let _ = self.keeper.send((mode, true));
+        self.island_change(|i| i.mode = mode);
+    }
+
     /// One dock for each screen that should have one, and none for others.
     fn place_docks(&mut self) {
         let all: Vec<_> = self.outputs.outputs().filter(|o| size_of(&self.outputs, o).is_some()).collect();
-        let wanted = if self.set.everywhere { &all[..] } else { &all[..all.len().min(1)] };
+        let wanted = if !self.set.shown {
+            &[][..]
+        } else if self.set.everywhere { &all[..] } else { &all[..all.len().min(1)] };
         self.docks.retain(|d| wanted.contains(&d.output));
         for output in wanted {
             if self.docks.iter().any(|d| d.output == *output) {
@@ -498,6 +610,12 @@ impl Shell {
         }
         self.windows_changed();
     }
+}
+
+/// Until the clock shows something new.
+fn next_minute() -> Duration {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    Duration::from_millis(60_050 - (now.as_millis() % 60_000) as u64)
 }
 
 /// None until the screen has told its size.
@@ -683,6 +801,10 @@ impl Shell {
                     bus::copy(text);
                 }
                 Some(answers::Act::Start(app)) => self.start(app),
+                Some(answers::Act::Mode(mode)) => {
+                    self.launcher_panel = None;
+                    self.set_mode(mode);
+                }
                 None => {}
             },
             view::Hit::Leave(how) => {
@@ -789,6 +911,18 @@ impl Shell {
             p.layer.wl_surface().set_input_region(Some(region.wl_region()));
             p.present(&c)?;
         }
+        if let Some(p) = &mut self.island_panel
+            && p.ready && p.stale
+            && let Some(mut c) = Canvas::new(p.size.0, p.size.1, p.scale)
+        {
+            let now = Instant::now();
+            self.island.draw(&mut c, &self.fonts, colors, now);
+            let pill = self.island.pill(&self.fonts, now);
+            let region = Region::new(&self.compositor)?;
+            region.add(pill.x as i32, pill.y as i32, pill.w.ceil() as i32, pill.h.ceil() as i32);
+            p.layer.wl_surface().set_input_region(Some(region.wl_region()));
+            p.present(&c)?;
+        }
         if let Some(p) = &mut self.launcher_panel
             && p.ready && p.stale
             && let Some(mut c) = Canvas::new(p.size.0, p.size.1, p.scale)
@@ -812,6 +946,7 @@ impl Shell {
             .map(|d| &mut d.panel)
             .chain(self.launcher_panel.as_mut())
             .chain(self.menu_panel.as_mut())
+            .chain(self.island_panel.as_mut())
             .find(|p| p.layer.wl_surface() == surface)
     }
 }
@@ -823,6 +958,8 @@ impl LayerShellHandler for Shell {
             self.launcher_panel = None;
         } else if is(&self.menu_panel) {
             self.menu_panel = None;
+        } else if is(&self.island_panel) {
+            self.island_panel = None;
         } else {
             // Its screen is gone, or comes back in a moment with another size.
             self.docks.retain(|d| d.panel.layer.wl_surface() != layer.wl_surface());
@@ -858,9 +995,11 @@ impl OutputHandler for Shell {
     }
     fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
         self.place_docks();
+        self.place_island();
     }
     fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
         self.place_docks();
+        self.place_island();
     }
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, gone: wl_output::WlOutput) {
         self.docks.retain(|d| d.output != gone);
@@ -945,6 +1084,7 @@ impl PointerHandler for Shell {
             let on_dock = self.docks.iter().position(|d| &e.surface == d.panel.layer.wl_surface());
             let on_launcher = self.launcher_panel.as_ref().is_some_and(|p| p.layer.wl_surface() == &e.surface);
             let on_menu = self.menu_panel.as_ref().is_some_and(|p| p.layer.wl_surface() == &e.surface);
+            let on_island = self.island_panel.as_ref().is_some_and(|p| p.layer.wl_surface() == &e.surface);
             match e.kind {
                 PointerEventKind::Enter { serial } => {
                     if let Some((_, Some(shape))) = &self.pointer {
@@ -956,6 +1096,9 @@ impl PointerHandler for Shell {
                     }
                 }
                 PointerEventKind::Leave { .. } => {
+                    if on_island {
+                        self.turn_island(false);
+                    }
                     if let Some(d) = on_dock.and_then(|i| self.docks.get_mut(i)) {
                         d.panel.stale |= d.dock.point(None);
                         d.used = false;
@@ -970,6 +1113,8 @@ impl PointerHandler for Shell {
                         } else {
                             self.menu_panel = None;
                         }
+                    } else if on_island {
+                        self.press_island(e.position);
                     } else if on_launcher {
                         self.press_launcher(e.position);
                     } else if on_menu

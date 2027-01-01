@@ -9,7 +9,7 @@ BASE="$HOME_DIR/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"
 DISK="$DIR/disk.qcow2"
 PORT="${FOXAI_VM_PORT:-2245}"
 KEY="$HOME_DIR/key"
-SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+SSH_OPTS=(-i "$KEY" -o ServerAliveInterval=15 -o ServerAliveCountMax=8 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
           -o LogLevel=ERROR -o ConnectTimeout=3 -o BatchMode=yes)
 
 running() { [ -f "$DIR/pid" ] && kill -0 "$(cat "$DIR/pid")" 2>/dev/null; }

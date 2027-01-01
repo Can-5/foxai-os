@@ -1,6 +1,7 @@
 //! The four pages.
 
 use eframe::egui::{self, Align, Button, Layout, RichText, Ui};
+use foxai_update_core::changes::Changes;
 use foxai_update_core::channel::Channel;
 use foxai_update_core::check::Package;
 use foxai_update_core::policy::Mode;
@@ -159,6 +160,9 @@ pub fn history(s: &mut Session, view: &mut View, ui: &mut Ui, r: &Report) {
                 for text in d.reason.iter().chain(&d.notes) {
                     quiet(ui, text.clone());
                 }
+                if !d.changes.0.is_empty() {
+                    egui::CollapsingHeader::new(d.changes.summary()).id_salt(&d.id).show(ui, |ui| changes(ui, &d.id, &d.changes));
+                }
             });
             if d.status == Status::Good && !running {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -174,6 +178,12 @@ pub fn history(s: &mut Session, view: &mut View, ui: &mut Ui, r: &Report) {
         s.start("Eski sistemler siliniyor", Ask::Clean);
     }
 
+    heading(ui, "Bir sorun mu var?");
+    quiet(ui, "Rapor; sürümleri, aygıtları, çalışmayan servisleri ve son olayları yazar. Adlar ve ağ adresleri çıkarılır, hiçbir yere gönderilmez. Okuyup kendiniz paylaşırsınız.");
+    if ui.add_enabled(free, Button::new("Sorun raporu hazırla")).clicked() {
+        view.report = true;
+    }
+
     heading(ui, "Olaylar");
     ui.spacing_mut().interact_size.y = 22.0;
     egui::Grid::new("events").num_columns(2).min_row_height(22.0).spacing([24.0, 6.0]).show(ui, |ui| {
@@ -183,6 +193,22 @@ pub fn history(s: &mut Session, view: &mut View, ui: &mut Ui, r: &Report) {
             ui.add(egui::Label::new(&e.text).wrap());
             ui.end_row();
         }
+    });
+}
+
+fn changes(ui: &mut Ui, id: &str, all: &Changes) {
+    let p = palette(ui);
+    egui::ScrollArea::vertical().id_salt((id, "list")).max_height(260.0).show(ui, |ui| {
+        ui.spacing_mut().interact_size.y = 20.0;
+        egui::Grid::new((id, "changes")).num_columns(3).min_row_height(20.0).spacing([20.0, 4.0]).show(ui, |ui| {
+            for c in &all.0 {
+                ui.label(&c.name);
+                let or = |v: &str, none: &str| if v.is_empty() { none.to_string() } else { v.to_string() };
+                ui.label(RichText::new(or(&c.old, "yeni")).color(p.quiet));
+                ui.label(RichText::new(or(&c.new, "kaldırıldı")).color(if c.new.is_empty() { p.bad } else { p.quiet }));
+                ui.end_row();
+            }
+        });
     });
 }
 

@@ -13,6 +13,7 @@ use zbus::blocking::{Connection, MessageIterator, Proxy, connection};
 use zbus::{MatchRule, interface, message};
 use zbus::zvariant::{OwnedValue, Value};
 
+use crate::island::{Power, Track};
 use crate::view::Badge;
 
 const NAME: &str = "org.foxai.Shell";
@@ -33,6 +34,8 @@ pub enum Call {
     Gone(String),
     /// What the search with this number found.
     Files(u64, Vec<PathBuf>),
+    Track(Option<Track>),
+    Power(Option<Power>),
 }
 
 struct Service(Sender<Call>);
@@ -193,6 +196,128 @@ pub fn copy(text: String) {
     });
 }
 
+/// Music and battery for the island. Called once, when there is one.
+pub fn follow_island(tell: Sender<Call>) {
+    let other = tell.clone();
+    thread::spawn(move || {
+        if let Err(e) = music(&tell) {
+            eprintln!("Çalan müzik okunamadı: {e}");
+        }
+    });
+    thread::spawn(move || {
+        if let Err(e) = battery(&other) {
+            eprintln!("Pil okunamadı: {e}");
+        }
+    });
+}
+
+const PLAYER: &str = "org.mpris.MediaPlayer2";
+const PLAYER_PATH: &str = "/org/mpris/MediaPlayer2";
+const CONTROL: &str = "org.mpris.MediaPlayer2.Player";
+
+fn music(tell: &Sender<Call>) -> zbus::Result<()> {
+    let bus = Connection::session()?;
+    let daemon = DBusProxy::new(&bus)?;
+    let signal = || MatchRule::builder().msg_type(message::Type::Signal);
+    daemon.add_match_rule(signal().path(PLAYER_PATH)?.interface("org.freedesktop.DBus.Properties")?.member("PropertiesChanged")?.build())?;
+    daemon.add_match_rule(signal().sender("org.freedesktop.DBus")?.member("NameOwnerChanged")?.arg0ns(PLAYER)?.build())?;
+    let messages = MessageIterator::from(&bus);
+    // Questions go over a connection of their own, or they would fill the one
+    // that listens.
+    let ask = Connection::session()?;
+    let mut last = None;
+    let look = |last: &mut Option<Track>| -> zbus::Result<bool> {
+        let now = track(&ask)?;
+        let new = now != *last;
+        last.clone_from(&now);
+        Ok(!new || tell.send(Call::Track(now)).is_ok())
+    };
+    look(&mut last)?;
+    for message in messages {
+        let message = message?;
+        let member = message.header().member().map(|m| m.to_string()).unwrap_or_default();
+        if matches!(member.as_str(), "PropertiesChanged" | "NameOwnerChanged") && !look(&mut last)? {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// The one that plays, or else one that waits.
+fn track(bus: &Connection) -> zbus::Result<Option<Track>> {
+    let names = DBusProxy::new(bus)?.list_names()?;
+    let mut waiting = None;
+    for name in names.iter().map(|n| n.as_str()).filter(|n| n.starts_with(PLAYER)).take(16) {
+        // A player that is just leaving answers nothing.
+        let Ok(player) = Proxy::new(bus, name.to_string(), PLAYER_PATH, CONTROL) else { continue };
+        let Ok(state) = player.get_property::<String>("PlaybackStatus") else { continue };
+        let Ok(about) = player.get_property::<HashMap<String, OwnedValue>>("Metadata") else { continue };
+        let Some(found) = described(name, &state, &about) else { continue };
+        if found.playing {
+            return Ok(Some(found));
+        }
+        waiting.get_or_insert(found);
+    }
+    Ok(waiting)
+}
+
+fn described(player: &str, state: &str, about: &HashMap<String, OwnedValue>) -> Option<Track> {
+    // Any program can claim anything here, also lines and lines of it.
+    let clean = |t: &str| t.chars().filter(|c| !c.is_control()).take(120).collect::<String>().trim().to_string();
+    let title = about.get("xesam:title").and_then(|v| <&str>::try_from(v).ok()).map(clean).unwrap_or_default();
+    let artist = match about.get("xesam:artist").map(|v| &**v) {
+        Some(Value::Array(a)) => a.iter().find_map(|v| <&str>::try_from(v).ok()).map(clean).unwrap_or_default(),
+        _ => String::new(),
+    };
+    (!title.is_empty() && matches!(state, "Playing" | "Paused")).then(|| Track { player: player.into(), title, artist, playing: state == "Playing" })
+}
+
+pub fn control(player: String, what: &'static str) {
+    thread::spawn(move || {
+        let result = Connection::session().and_then(|bus| bus.call_method(Some(player.as_str()), PLAYER_PATH, Some(CONTROL), what, &()));
+        if let Err(e) = result {
+            eprintln!("Oynatıcı yanıt vermedi: {e}");
+        }
+    });
+}
+
+fn battery(tell: &Sender<Call>) -> zbus::Result<()> {
+    let bus = Connection::system()?;
+    let display: Proxy = zbus::blocking::proxy::Builder::new(&bus)
+        .destination("org.freedesktop.UPower")?
+        .path("/org/freedesktop/UPower/devices/DisplayDevice")?
+        .interface("org.freedesktop.UPower.Device")?
+        .cache_properties(zbus::proxy::CacheProperties::No)
+        .build()?;
+    let read = || -> Option<Power> {
+        let there: bool = display.get_property("IsPresent").ok()?;
+        let percent: f64 = display.get_property("Percentage").ok()?;
+        let state: u32 = display.get_property("State").ok()?;
+        // 1: charging.
+        there.then_some(Power { percent: percent.clamp(0.0, 100.0).round() as u8, charging: state == 1 })
+    };
+    let rule = MatchRule::builder()
+        .msg_type(message::Type::Signal)
+        .sender("org.freedesktop.UPower")?
+        .path("/org/freedesktop/UPower/devices/DisplayDevice")?
+        .member("PropertiesChanged")?
+        .build();
+    let changes = MessageIterator::for_match_rule(rule, &bus, None)?;
+    let mut last = read();
+    let _ = tell.send(Call::Power(last));
+    for change in changes {
+        change?;
+        let now = read();
+        if now != last {
+            last = now;
+            if tell.send(Call::Power(now)).is_err() {
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Leave {
     Lock,
@@ -215,6 +340,19 @@ pub fn leave(how: Leave) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_players_say_is_taken_with_care() {
+        let said = |title: &str| HashMap::from([
+            ("xesam:title".to_string(), OwnedValue::try_from(Value::from(title.to_string())).unwrap()),
+            ("xesam:artist".to_string(), OwnedValue::try_from(Value::from(vec!["Biri", "Öteki"])).unwrap()),
+        ]);
+        let t = described("p", "Playing", &said("Bir\nşarkı")).unwrap();
+        assert_eq!((t.title.as_str(), t.artist.as_str(), t.playing), ("Birşarkı", "Biri", true));
+        assert_eq!(described("p", "Playing", &said(&"x".repeat(9999))).unwrap().title.len(), 120);
+        assert!(described("p", "Stopped", &said("a")).is_none() && described("p", "Playing", &said(" \n")).is_none());
+        assert!(described("p", "Playing", &HashMap::new()).is_none());
+    }
 
     #[test]
     fn badges_are_taken_with_care() {

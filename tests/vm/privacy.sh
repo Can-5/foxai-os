@@ -51,11 +51,17 @@ is "iki ayar birlikte duruyor" "dns-ag adres-yeni ad-gizle" "$(chosen)"
 
 # What the network sees twice. There is no radio, so the same lines serve the cable.
 in_vm 'f=/etc/NetworkManager/conf.d; sed "s/type:wifi/type:ethernet/;s/^wifi\./ethernet./" $f/60-foxai-privacy.conf > $f/61-kablo.conf; nmcli general reload conf'
-seen() { in_vm 'd=$(nmcli -g DEVICE,TYPE device | sed -n "s/:ethernet$//p" | head -1); c=$(nmcli -g GENERAL.CONNECTION device show $d); nmcli connection down "$c" >/dev/null; nmcli connection up "$c" >/dev/null; sleep 3; ip -o link show $d | grep -o "ether [0-9a-f:]*"; ip -o -6 addr show dev $d scope link | grep -o "fe80[^/]*"'; }
-one="$(seen)"; two="$(seen)"
+# Inside the machine and on its own: a new address ends the connection of this test.
+in_vm 'cat > /root/seen.sh' <<'IN'
+d=$(nmcli -g DEVICE,TYPE device | sed -n "s/:ethernet$//p" | head -1); c=$(nmcli -g GENERAL.CONNECTION device show "$d")
+for n in 1 2; do nmcli connection down "$c"; nmcli connection up "$c"; sleep 3
+{ ip -o link show "$d" | grep -o "ether [0-9a-f:]*"; ip -o -6 addr show dev "$d" scope link | grep -o "fe80[^/]*"; } > /root/seen$n; done
+rm /etc/NetworkManager/conf.d/61-kablo.conf; nmcli general reload conf; nmcli connection down "$c"; nmcli connection up "$c"; systemctl reboot
+IN
+in_vm 'systemd-run --quiet bash /root/seen.sh'; sleep 25; vm wait 90
+one="$(in_vm cat /root/seen1)"; two="$(in_vm cat /root/seen2)"
 is "iki bağlantıda da iki adres var" "2 2" "$(wc -l <<< "$one") $(wc -l <<< "$two")"
 is "ikinci bağlantıda hiçbiri aynı değil" "" "$(comm -12 <(sort <<< "$one") <(sort <<< "$two"))"
-in_vm 'rm /etc/NetworkManager/conf.d/61-kablo.conf; nmcli general reload conf'
 
 # Bad words and people without rights.
 for bad in "dns-kotu" "'../../etc/x'" "'dns-ag dns-quad9'" "--help"; do has "geçersiz seçenek: $bad" "kod 1" "$(in_vm "foxai-update gizlilik $bad >/dev/null 2>&1; [ \$? = 0 ] && echo kod 0 || echo kod 1")"; done

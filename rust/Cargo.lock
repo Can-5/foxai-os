@@ -202,7 +202,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -948,7 +948,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1104,7 +1104,7 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
 name = "foxai-backup"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "eframe",
@@ -1117,7 +1117,7 @@ dependencies = [
 
 [[package]]
 name = "foxai-driver"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "eframe",
  "foxai-ui",
@@ -1126,8 +1126,9 @@ dependencies = [
 
 [[package]]
 name = "foxai-hello"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
+ "anyhow",
  "eframe",
  "foxai-ui",
  "foxai-update-core",
@@ -1135,7 +1136,7 @@ dependencies = [
 
 [[package]]
 name = "foxai-privacy"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "eframe",
@@ -1148,7 +1149,7 @@ dependencies = [
 
 [[package]]
 name = "foxai-security"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "eframe",
  "foxai-ui",
@@ -1157,11 +1158,12 @@ dependencies = [
 
 [[package]]
 name = "foxai-shell"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "ab_glyph",
  "anyhow",
  "foxai-update-core",
+ "jiff",
  "resvg",
  "smithay-client-toolkit 0.21.1",
  "tempfile",
@@ -1172,7 +1174,7 @@ dependencies = [
 
 [[package]]
 name = "foxai-storage"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "eframe",
@@ -1183,7 +1185,7 @@ dependencies = [
 
 [[package]]
 name = "foxai-style"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "eframe",
@@ -1197,7 +1199,7 @@ dependencies = [
 
 [[package]]
 name = "foxai-time"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "eframe",
@@ -1209,7 +1211,7 @@ dependencies = [
 
 [[package]]
 name = "foxai-ui"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "eframe",
@@ -1221,7 +1223,7 @@ dependencies = [
 
 [[package]]
 name = "foxai-update"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "foxai-update-core",
@@ -1230,7 +1232,7 @@ dependencies = [
 
 [[package]]
 name = "foxai-update-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -1241,7 +1243,7 @@ dependencies = [
 
 [[package]]
 name = "foxai-updated"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "foxai-update-core",
@@ -1251,7 +1253,7 @@ dependencies = [
 
 [[package]]
 name = "foxai-welcome"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "eframe",
@@ -1570,6 +1572,42 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "jiff"
+version = "0.2.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "175dc66334db3b9ab9985bf8b61cfed50dc16d20964bb47f9e479adcae984a7f"
+dependencies = [
+ "jiff-core",
+ "jiff-static",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "jiff-core"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e599b80292e597019b8b3e392de3f4bea2959ddfb8c7dff60e035e9e311a2c1b"
+dependencies = [
+ "log",
+]
+
+[[package]]
+name = "jiff-static"
+version = "0.2.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c7b1af7547d47354bc438d797e3854601bde8f8d185780c5ba4ab27afa54f1ba"
+dependencies = [
+ "jiff-core",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "jni"
@@ -2227,7 +2265,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54a351c59c9045dfd196da7bc84279dbe6d891c2fc0bb19b988de169dd60f1c9"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2640,7 +2678,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2965,7 +3003,7 @@ dependencies = [
  "getrandom",
  "once_cell",
  "rustix 1.1.7",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

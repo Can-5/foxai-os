@@ -7,6 +7,7 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 
+use crate::changes::Changes;
 use crate::driver::Wish;
 use crate::hardware::{Device, Seen};
 
@@ -69,6 +70,9 @@ pub struct Deployment {
     /// What else worked before. Losing it is told, but no reason to go back.
     #[serde(default)]
     pub seen: Seen,
+    /// Its packages beside those of the system it was made from.
+    #[serde(default)]
+    pub changes: Changes,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -203,6 +207,7 @@ mod tests {
             devices: vec![],
             notes: vec![],
             seen: Default::default(),
+            changes: Default::default(),
         }
     }
 

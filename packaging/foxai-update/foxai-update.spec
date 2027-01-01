@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           foxai-update
-Version:        0.4.0
+Version:        0.5.0
 Release:        1%{?dist}
 Summary:        Atomic system updates with automatic return for FoxAI OS
 License:        MIT
@@ -26,9 +26,9 @@ one boot and keeps it only when it is healthy.
 %package -n foxai-hello
 Summary:        Window for FoxAI OS updates, history and resource use
 Requires:       %{name}%{?_isa} = %{version}-%{release}
-Requires:       google-noto-sans-fonts libglvnd-egl libxkbcommon libnotify hicolor-icon-theme
+Requires:       google-noto-sans-fonts libglvnd-egl libxkbcommon libnotify hicolor-icon-theme xdg-utils xdg-user-dirs
 # Brings them to installations from before 0.3.0 as well.
-Recommends:     foxai-backup foxai-storage foxai-style foxai-privacy foxai-time
+Recommends:     foxai-backup foxai-storage foxai-style foxai-privacy foxai-time foxai-welcome
 
 %description -n foxai-hello
 Shows what runs, what is waiting and what you can return to, and asks the
@@ -152,6 +152,9 @@ install -Dm0644 -t %{buildroot}%{_datadir}/polkit-1/actions dbus/*.policy
 install -Dm0644 -t %{buildroot}%{_unitdir} systemd/*.service
 install -Dm0644 repos/foxai-kernel.repo %{buildroot}%{_sysconfdir}/yum.repos.d/foxai-kernel.repo
 install -d %{buildroot}%{_sysconfdir}/foxai-update/checks.d
+# Removing a set of programs may never take the desktop along.
+install -d %{buildroot}%{_sysconfdir}/dnf/protected.d
+printf '%%s\n' foxai-update foxai-release plasma-desktop plasma-workspace kwin NetworkManager > %{buildroot}%{_sysconfdir}/dnf/protected.d/foxai.conf
 install -d %{buildroot}%{_presetdir}
 cat > %{buildroot}%{_presetdir}/80-foxai-update.preset <<PRESET
 enable foxai-update-finalize.service
@@ -184,6 +187,7 @@ fi
 %{_unitdir}/foxai-update-*.service
 %{_presetdir}/80-foxai-update.preset
 %config(noreplace) %{_sysconfdir}/yum.repos.d/foxai-kernel.repo
+%config(noreplace) %{_sysconfdir}/dnf/protected.d/foxai.conf
 %dir %{_sysconfdir}/foxai-update
 %dir %{_sysconfdir}/foxai-update/checks.d
 
@@ -272,6 +276,11 @@ fi
 %{_datadir}/plasma/shells/org.kde.plasma.desktop/contents/updates/foxai-shell-layout.js
 
 %changelog
+* Fri Jan 01 2027 FoxAI OS Team <team@foxai.os> - 0.5.0-1
+- FoxAI Hello: which packages an update changes; a report about problems
+- Modes for games, programming and laptops; an island with time, music and battery
+- FoxAI Welcome: dock, island, panel and sets of programs are chosen after installing
+- Launcher: lock, sleep, restart and switch off; signs such as the degree sign
 * Fri Jan 01 2027 FoxAI OS Team <team@foxai.os> - 0.4.0-1
 - New: FoxAI Style, FoxAI Privacy, FoxAI Time, FoxAI Welcome
 - Dock: counts and progress of programs, their own menu entries, other sizes, hides itself

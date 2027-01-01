@@ -8,11 +8,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use foxai_update_core::apps::{self, App};
+use foxai_update_core::dock::Mode;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Act {
     Copy(String),
     Start(App),
+    Mode(Mode),
 }
 
 /// One line above the applications.
@@ -37,6 +39,26 @@ pub fn at_once(text: &str, settings: &[App]) -> Vec<Answer> {
             act: Act::Copy(result.replace('.', "")),
         });
     }
+    all.extend(signs(text).into_iter().map(|(sign, name)| Answer {
+        text: format!("{sign}  {name}"),
+        hint: "Enter kopyalar".into(),
+        icon: "accessories-character-map".into(),
+        act: Act::Copy(sign.into()),
+    }));
+    if let Some((name, icon, command, _)) = order(text) {
+        all.push(Answer {
+            text: (*name).into(),
+            hint: if *icon == "system-lock-screen" || *icon == "system-suspend" { "Hemen yapılır" } else { "Önce sorulur" }.into(),
+            icon: (*icon).into(),
+            act: Act::Start(App::own("org.foxai.Shell.order", name, command.iter().map(|c| c.to_string()).collect())),
+        });
+    }
+    all.extend(modes(text).into_iter().map(|mode| Answer {
+        text: if mode == Mode::Normal { "Normal moda dön".into() } else { format!("{} geç", mode.label().replace("modu", "moduna")) },
+        hint: "Hemen yapılır".into(),
+        icon: "preferences-system-performance".into(),
+        act: Act::Mode(mode),
+    }));
     if text.trim().chars().count() >= 2 {
         all.extend(apps::search(settings, text).into_iter().take(2).filter_map(|i| settings.get(i)).map(|a| Answer {
             text: a.name.clone(),
@@ -46,6 +68,60 @@ pub fn at_once(text: &str, settings: &[App]) -> Vec<Answer> {
         }));
     }
     all
+}
+
+const PROMPT: [&str; 6] = ["busctl", "--user", "call", "org.kde.LogoutPrompt", "/LogoutPrompt", "org.kde.LogoutPrompt"];
+const fn prompt(what: &'static str) -> [&'static str; 7] {
+    [PROMPT[0], PROMPT[1], PROMPT[2], PROMPT[3], PROMPT[4], PROMPT[5], what]
+}
+const OFF: [&str; 7] = prompt("promptShutDown");
+const AGAIN: [&str; 7] = prompt("promptReboot");
+const LEAVE: [&str; 7] = prompt("promptLogout");
+
+/// Name, icon, command and the words for it. Plasma itself asks before it
+/// closes anything, so a slip of the finger loses no work.
+type Order = (&'static str, &'static str, &'static [&'static str], &'static [&'static str]);
+const ORDERS: [Order; 5] = [
+    ("Bilgisayarı kapat", "system-shutdown", &OFF, &["kapat", "bilgisayari kapat", "shutdown", "poweroff"]),
+    ("Yeniden başlat", "system-reboot", &AGAIN, &["yeniden baslat", "bastan baslat", "restart", "reboot"]),
+    ("Oturumu kapat", "system-log-out", &LEAVE, &["oturumu kapat", "cikis yap", "logout"]),
+    ("Ekranı kilitle", "system-lock-screen", &["loginctl", "lock-session"], &["kilitle", "ekrani kilitle", "lock"]),
+    ("Uyku", "system-suspend", &["systemctl", "suspend"], &["uyku", "uyut", "uykuya al", "sleep", "suspend"]),
+];
+
+/// From the fourth letter on, so that "ka" does not offer to switch off.
+fn order(text: &str) -> Option<&'static Order> {
+    let text = apps::fold(text.trim());
+    (text.chars().count() >= 4).then(|| ORDERS.iter().find(|o| o.3.iter().any(|w| w.starts_with(&text))))?
+}
+
+/// "oyun modu" and the like. The word alone could be a program or a file.
+fn modes(text: &str) -> Option<Mode> {
+    let text = apps::fold(text.trim());
+    let (which, rest) = text.split_once(' ')?;
+    (!rest.is_empty() && ["modu", "moduna gec", "moda don"].iter().any(|w| w.starts_with(rest))).then(|| Mode::parse(which))?
+}
+
+/// Signs that are hard to find on a keyboard, with their words as `fold`
+/// leaves them.
+const SIGNS: [(&str, &str); 45] = [
+    ("₺", "lira"), ("€", "euro avro"), ("$", "dolar"), ("£", "sterlin"), ("¥", "yen"), ("°", "derece"), ("±", "arti eksi"),
+    ("×", "carpi"), ("÷", "bolu"), ("≈", "yaklasik"), ("≠", "esit degil"), ("≤", "kucuk esit"), ("≥", "buyuk esit"), ("∞", "sonsuz"),
+    ("√", "karekok"), ("π", "pi sayisi"), ("²", "kare"), ("³", "kup"), ("½", "yarim"), ("¼", "ceyrek"), ("‰", "binde"),
+    ("→", "sag ok"), ("←", "sol ok"), ("↑", "yukari ok"), ("↓", "asagi ok"), ("✓", "tik onay"), ("✗", "carpi isareti"),
+    ("•", "madde isareti"), ("…", "uc nokta"), ("–", "kisa cizgi"), ("—", "uzun cizgi"), ("«", "sol tirnak"), ("»", "sag tirnak"),
+    ("©", "telif"), ("®", "tescilli"), ("™", "ticari marka"), ("§", "paragraf"), ("☎", "telefon"), ("★", "yildiz"), ("♥", "kalp"),
+    ("☀", "gunes"), ("☁", "bulut"), ("♪", "nota"), ("😀", "gulen yuz"), ("👍", "begeni"),
+];
+
+/// The signs whose words all begin with what was written, at most three.
+fn signs(text: &str) -> Vec<(&'static str, &'static str)> {
+    let text = apps::fold(text.trim());
+    if text.chars().count() < 3 {
+        return vec![];
+    }
+    let fits = |words: &str| text.split_whitespace().all(|t| words.split(' ').any(|w| w.starts_with(t)));
+    SIGNS.iter().filter(|(_, words)| fits(words)).take(3).copied().collect()
 }
 
 pub fn of_file(path: &Path, home: &Path) -> Answer {
@@ -339,6 +415,35 @@ mod tests {
     fn a_copied_result_has_no_separators() {
         let all = at_once("1000*1000,5", &[]);
         assert_eq!((all[0].text.as_str(), &all[0].act), ("= 1.000.500", &Act::Copy("1000500".into())));
+    }
+
+    #[test]
+    fn orders_need_a_clear_word() {
+        let name = |t: &str| order(t).map(|o| o.0);
+        assert_eq!(name("Kapat"), Some("Bilgisayarı kapat"));
+        assert_eq!(name("yeniden başlat"), Some("Yeniden başlat"));
+        assert_eq!(name("KİLİTLE"), Some("Ekranı kilitle"));
+        assert_eq!(name("oturumu"), Some("Oturumu kapat"));
+        for text in ["", "ka", "kap", "kapatma", "firefox", "uy"] {
+            assert_eq!(name(text), None, "{text}");
+        }
+        // Nothing that ends a session may run without Plasma's question.
+        assert!(ORDERS[..3].iter().all(|o| o.2[3] == "org.kde.LogoutPrompt" && o.2[6].starts_with("prompt")));
+    }
+
+    #[test]
+    fn modes_need_both_words() {
+        assert_eq!((modes("oyun mod"), modes("Normal moda dön"), modes("laptop modu")), (Some(Mode::Game), Some(Mode::Normal), Some(Mode::Laptop)));
+        assert!([modes("oyun"), modes("oyun "), modes("oyun klasörü"), modes("uçak modu")].iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn signs_are_found_by_their_words() {
+        let find = |t: &str| signs(t).iter().map(|s| s.0).collect::<String>();
+        assert_eq!((find("derece").as_str(), find("sağ ok").as_str(), find("lira").as_str()), ("°", "→", "₺"));
+        assert!(find("ok").is_empty() && find("firefox").is_empty());
+        assert!(SIGNS.iter().all(|(_, w)| *w == apps::fold(w)));
+        assert_eq!(at_once("derece", &[])[0].act, Act::Copy("°".into()));
     }
 
     #[test]

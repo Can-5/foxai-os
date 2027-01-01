@@ -164,6 +164,12 @@ impl Service {
         self.job("org.foxai.update.tidy", &["yer-ac", junk.name()], &h, c).await
     }
 
+    /// Installs or removes one of the fixed sets of programs.
+    async fn set_part(&self, name: &str, on: bool, #[zbus(header)] h: Header<'_>, #[zbus(connection)] c: &zbus::Connection) -> fdo::Result<()> {
+        let part = foxai_update_core::parts::Part::parse(name).map_err(invalid)?;
+        self.job("org.foxai.update.parts", &["parca", if on { "ekle" } else { "cikar" }, part.name()], &h, c).await
+    }
+
     /// One line of what is being done.
     #[zbus(signal)]
     async fn progress(emitter: &zbus::object_server::SignalEmitter<'_>, line: &str) -> zbus::Result<()>;
