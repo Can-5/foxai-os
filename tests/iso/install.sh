@@ -45,6 +45,14 @@ check)
     is "tuned, abrt ve video köprüsü yok" 0 "$(in_vm 'rpm -qa tuned "abrt*" xwaylandvideobridge rsyslog | wc -l')"
     is "güç profilleri çalışıyor" '"balanced"' "$(in_vm 'busctl get-property net.hadess.PowerProfiles /net/hadess/PowerProfiles net.hadess.PowerProfiles ActiveProfile' | cut -d' ' -f2)"
     is "dokunmatik ekran yokken ekran klavyesi yok" 0 "$(in_vm 'pgrep -c plasma-keyboard')"
+    is "ev geçmişi zamanlayıcısı" active "$(in_vm systemctl is-active foxai-history.timer)"
+    is "yeni uygulamalar kurulu" 2 "$(in_vm 'rpm -q foxai-backup foxai-storage | grep -c ^foxai')"
+    is "ev geçmişi bu diskte çalışıyor" 0 "$(in_vm 'foxai-update dosyalar al >/dev/null; echo $?')"
+    own="$(sed -n 's/^\([^#|]*\)|.*/foxai-\1/p' "$HERE/../../packaging/foxai-apps/apps.txt" | tr '\n' ' ')"
+    is "kendi uygulamalarımızın hepsi kurulu" "$(grep -vc '^#' "$HERE/../../packaging/foxai-apps/apps.txt")" "$(in_vm "rpm -q $own | grep -c '^foxai.*fc45'")"
+    is "programlarının eksik kitaplığı yok" 0 "$(in_vm "for p in $own; do rpm -ql \$p | grep ^/usr/bin/ | LC_ALL=C xargs ldd; done | grep -c 'not found'")"
+    is "hiçbiri kendiliğinden çalışmıyor" 0 "$(in_vm "for p in $own; do rpm -ql \$p | sed -n 's|^/usr/bin/||p'; done | cut -c1-15 | xargs -n1 pgrep -xc | grep -vc '^0$'")"
+    is "biri silinince ötekiler kalıyor" "1 0" "$(in_vm 'dnf5 -y remove foxai-tezgah >/dev/null 2>&1; rpm -q foxai-tezgah >/dev/null; echo -n "$? "; rpm -q foxai-evrak foxai-apps >/dev/null; echo $?')"
     sleep 60
     in_vm 'free -m | sed -n 2p; ps -eo rss,comm --sort=-rss | head -15; systemctl --failed --no-legend; systemd-analyze | head -1'
     [ "$FAILED" = 0 ] && echo "== kurulum: GEÇTİ" || echo "== kurulum: KALDI"; exit "$FAILED" ;;

@@ -12,14 +12,17 @@ Packages, kernels and signatures come from Fedora. FoxAI OS adds:
 | `foxai-hello` | Window for updates, history, return points, memory use and settings |
 | `foxai-driver` | Window for devices and their drivers; NVIDIA's driver as an update that can be undone; signing key for Secure Boot |
 | `foxai-security` | Window for firewall, Secure Boot, SELinux, SSH and programs the network can reach |
-| `foxai-shell` | Dock and application launcher; Plasma keeps wallpaper, notifications and tray in a slim panel |
+| `foxai-backup` | Hourly history of the home folders, files that were deleted, encrypted backups on a USB disk |
+| `foxai-storage` | What fills the disk, and what can go without loss |
+| `foxai-shell` | Dock on every screen and a launcher that also finds files and settings, does sums and converts units; Plasma keeps wallpaper, notifications and tray in a slim panel |
 | `foxai-store` | [FoxCenter](https://github.com/Can-5/foxcenter) under the name FoxAI Store |
+| `foxai-apps` | Our own programs, see [below](#our-own-programs) |
 | `foxai-release` | Names the system FoxAI OS, without replacing Fedora's release packages; brings the FoxAI package source and its key |
 | `foxai-branding` | Wallpaper for light and dark themes |
 
 Everything of FoxAI is written in Rust. One service (`foxai-updated`) serves
 all windows, starts when it is called and ends after a minute. The dock is the
-only FoxAI program that stays in memory: about 6 MB of its own.
+only FoxAI program that stays in memory: about 4 MB of its own.
 
 ## Memory
 
@@ -66,6 +69,54 @@ or while a game launcher (Steam, Wine, gamescope, GameMode) runs. Games started
 in another way are not recognised; the work then only gets processor time that
 nothing else wants.
 
+## Your files
+
+Updates never roll `/home` back, so it has a history of its own. Every hour a
+timer takes a read-only Btrfs snapshot of it into `/home/.foxai-gecmis`. One is
+kept for each of the last 24 hours, seven days and six weeks with a snapshot.
+FoxAI Backup shows a folder as it was, lists what was deleted, and copies back
+what you choose without replacing anything.
+
+- **Deleted files stay on the disk** until the last snapshot with them is gone,
+  which can take six weeks. To get rid of one for good, delete the history too.
+  Switched off, no new snapshots come and the old ones go as they age.
+- When less than a tenth of the disk is free (at least 5 GB, at most 30 GB), the
+  hourly run deletes the oldest snapshots, down to the newest one. So whoever
+  fills the disk shortens the history of everybody.
+- Everybody sees in a snapshot what the rights of the files allowed **then**. A
+  file that you made private later is still open in older snapshots, unless the
+  home folder itself is closed to others, as Fedora makes it.
+- Folders that are Btrfs subvolumes of their own are not in it.
+- It is no backup: it is on the same disk.
+
+For a backup, plug in a USB disk. FoxAI Backup uses
+[restic](https://restic.net), so it can also be read without FoxAI OS:
+
+```
+restic -r /run/media/NAME/DISK/FoxAI-Yedek/NAME snapshots
+```
+
+Nobody can open it without the password. The password is not stored, so a
+backup is made when you start it, never by itself.
+
+## Our own programs
+
+A new installation has them all. An older one gets them with
+`sudo dnf install foxai-apps`. None starts by itself, and each can be removed
+alone, for example with `sudo dnf remove foxai-tezgah`.
+
+| Package | Program |
+| --- | --- |
+| `foxai-evrak` | [Evrak](https://github.com/Can-5/evrak): finds any paper and reminds you of its last day |
+| `foxai-tutanak` | [Tutanak](https://github.com/Can-5/tutanak): turns recordings into text on your computer; downloads a speech model first |
+| `foxai-kroki` | [Kroki](https://github.com/Can-5/kroki): draws, furnishes and walks through a home |
+| `foxai-tezgah` | [Tezgâh](https://github.com/Can-5/tezgah): projects that exist only on this disk, and build leftovers |
+| `foxai-mechkeys` | [MechKeys](https://github.com/Can-5/mechkeys-desktop): mechanical keyboard sounds. On Wayland it hears only its own window until you allow more; the program explains the cost |
+| `foxai-buyur` | [Buyur](https://github.com/Can-5/buyur): uses the computer by voice. Needs Claude Code with an account, and sends the text of the window in front to Anthropic |
+
+They are the released packages, file for file, under names that the package
+source accepts. `packaging/foxai-apps/apps.txt` holds their checksums.
+
 ## Kernel channels
 
 | Channel | Source |
@@ -101,6 +152,8 @@ on this computer and shows a code; type it on the blue screen at the next start.
 ```
 foxai-update durum | denetle | hazirla | geri-al | kanallar | kanal <ad> | gecmis
 foxai-update aygitlar | surucu <nvidia|nouveau> | anahtar | guvenlik [düzeltme]
+foxai-update dosyalar [al | ac | kapat | sil <kayıt>]   # history of /home
+foxai-update yer-ac [paketler | gunluk | cokme]         # what the system can do without
 foxai-shell ac                    # opens the launcher; the Meta key does the same
 ```
 
@@ -109,7 +162,8 @@ If the desktop does not start, choose **FoxAI OS kurtarma** in the boot menu.
 ## Build
 
 ```
-packaging/foxai-update/build.sh   # update, hello, driver, security, shell
+packaging/foxai-update/build.sh   # update and all windows
+packaging/foxai-apps/build.sh     # our own programs, from their releases
 packaging/foxai-store/build.sh    # foxai-store, from FoxCenter beside this folder
 packaging/build-noarch.sh         # foxai-release, foxai-branding
 iso/build.sh                      # network installer, no root needed
@@ -142,7 +196,8 @@ The VM tests run one at a time and wait until 3.5 GB of memory is free.
 
 - Tested in virtual machines. The picture of a real NVIDIA card, sleep and
   wake, Bluetooth and printers were not tested on hardware.
-- The dock appears on one screen.
+- The launcher looks for file names only, in folders that are not hidden, and for
+  at most a second and a half. A sum is copied to the clipboard by Plasma.
 - A program that the store installs changes the running system at once; only
   updates and drivers go through a second system.
 - `iso/foxai-os-rolling-kde.ks` and `iso/vm-build.sh` are the earlier live image

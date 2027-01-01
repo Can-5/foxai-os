@@ -14,6 +14,7 @@ use foxai_update_core::check::{self, Available};
 use foxai_update_core::deploy::{self, Outcome};
 use foxai_update_core::driver::Wish;
 use foxai_update_core::hardware;
+use foxai_update_core::history;
 use foxai_update_core::news::news;
 use foxai_update_core::policy::{self, Mode, Policy};
 use foxai_update_core::report::Report;
@@ -21,6 +22,7 @@ use foxai_update_core::security::{self, Fix, Level};
 use foxai_update_core::signing;
 use foxai_update_core::state::{State, Status, write_atomic};
 use foxai_update_core::system::{self, STATE};
+use foxai_update_core::tidy::{Junk, human};
 
 const HELP: &str = "\
 FoxAI OS güncelleme aracı
@@ -38,6 +40,11 @@ FoxAI OS güncelleme aracı
   foxai-update anahtar               Secure Boot için bu bilgisayarın imza anahtarını tanıtır
   foxai-update guvenlik [düzeltme]   Koruma durumu; duvar, portlar, selinux, ssh düzeltilebilir
   foxai-update temizle               Gerekmeyen eski kurulumları siler
+  foxai-update dosyalar              Ev klasörlerinin geçmiş kayıtları
+  foxai-update dosyalar al           Şimdi bir kayıt alır
+  foxai-update dosyalar sil <kayıt>  Bir kaydı siler; hepsi yazılırsa tümünü
+  foxai-update dosyalar ac | kapat   Saatlik kayıtları açar ya da kapatır
+  foxai-update yer-ac [ad]           Silinebilecek sistem dosyaları (paketler, gunluk, cokme)
   foxai-update kurtarma              Metin ekranında kurtarma menüsü
   foxai-update gecmis                Yapılanların listesi
 
@@ -63,7 +70,7 @@ fn real_main() -> Result<()> {
     let args: Vec<String> =
         std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    if let ["hazirla" | "hazırla" | "geri-al" | "kanal" | "denetle" | "kip" | "duraklat" | "temizle" | "otomatik" | "kurtarma" | "surucu" | "sürücü" | "anahtar", ..] = args.as_slice() {
+    if let ["hazirla" | "hazırla" | "geri-al" | "kanal" | "denetle" | "kip" | "duraklat" | "temizle" | "otomatik" | "kurtarma" | "surucu" | "sürücü" | "anahtar", ..] | ["dosyalar" | "yer-ac" | "yer-aç", _, ..] = args.as_slice() {
         system::require_root()?;
     }
     match args.as_slice() {
@@ -115,6 +122,34 @@ fn real_main() -> Result<()> {
             policy.save()?;
             println!("{}", if policy.paused() { "Otomatik güncelleme duraklatıldı" } else { "Otomatik güncelleme sürüyor" });
         }
+        ["dosyalar"] => moments(),
+        ["dosyalar", "al"] => println!("Kayıt alındı: {}", history::take(false)?),
+        // What the timer runs.
+        ["dosyalar", "otomatik"] => match (history::unsupported(), history::enabled()) {
+            (Some(why), _) => println!("{why}"),
+            (None, true) => println!("Kayıt alındı: {}", history::take(true)?),
+            (None, false) => {
+                history::expire()?;
+                println!("Dosya geçmişi kapalı");
+            }
+        },
+        ["dosyalar", on @ ("ac" | "aç" | "kapat")] => {
+            history::enable(*on != "kapat")?;
+            println!("Dosya geçmişi: {}", if history::enabled() { "açık" } else { "kapalı" });
+        }
+        ["dosyalar", "sil", which] => {
+            let which = match *which {
+                "hepsi" => None,
+                m => Some(m.parse().context("Kayıt adı bir sayıdır")?),
+            };
+            println!("Silinen kayıt: {}", history::forget(which)?);
+        }
+        ["yer-ac" | "yer-aç"] => {
+            for (junk, name) in Junk::ALL {
+                println!("{name:<10} {}", human(junk.size()));
+            }
+        }
+        ["yer-ac" | "yer-aç", name] => println!("Açılan yer: {}", human(Junk::parse(name)?.remove()?)),
         ["kurtarma"] => {
             private_mounts()?;
             menu::run()?;
@@ -246,6 +281,18 @@ fn notify() -> Result<()> {
     system::run("notify-send", &args)?;
     // Only after it was shown.
     write_atomic(&told, news.key.as_bytes())
+}
+
+fn moments() {
+    if let Some(why) = history::unsupported() {
+        println!("{why}");
+        return;
+    }
+    println!("Saatlik kayıt: {}", if history::enabled() { "açık" } else { "kapalı" });
+    for m in history::moments() {
+        let when = system::run("date", &["-d", &format!("@{m}"), "+%Y-%m-%d %H:%M"]).unwrap_or_default();
+        println!("{m}  {}  {}", when.trim(), history::folder_of(m).display());
+    }
 }
 
 fn devices() {

@@ -2,6 +2,7 @@
 
 use wayland_protocols_plasma::plasma_window_management::client::org_kde_plasma_window::OrgKdePlasmaWindow;
 
+use crate::answers::Answer;
 use crate::apps::{self, App};
 use crate::bus::Leave;
 use crate::paint::{Canvas, Fonts, Icons, Palette, Rect};
@@ -158,6 +159,8 @@ impl Dock {
 pub enum Hit {
     /// Index in the list of all applications.
     App(usize),
+    /// A line above them.
+    Answer(usize),
     Leave(Leave),
 }
 
@@ -165,6 +168,8 @@ const TOP: f32 = 76.0;
 const FOOT: f32 = 56.0;
 const SIDE: f32 = 20.0;
 const CELL: (f32, f32) = (112.0, 104.0);
+/// Height of an answer.
+const LINE_UP: f32 = 44.0;
 
 pub fn launcher_size(screen: Option<(u32, u32)>) -> (u32, u32) {
     let (w, h) = screen.unwrap_or((1280, 720));
@@ -175,8 +180,9 @@ pub fn columns(size: (u32, u32)) -> usize {
     (((size.0 as f32 - 2.0 * SIDE) / CELL.0) as usize).max(1)
 }
 
-pub fn rows(size: (u32, u32)) -> usize {
-    (((size.1 as f32 - TOP - FOOT) / CELL.1) as usize).max(1)
+/// How many answers leave room for a row of applications.
+fn answers_that_fit(size: (u32, u32)) -> usize {
+    (((size.1 as f32 - TOP - FOOT - CELL.1) / LINE_UP) as usize).clamp(1, 6)
 }
 
 /// The launcher: a search line over a grid of applications.
@@ -184,6 +190,9 @@ pub fn rows(size: (u32, u32)) -> usize {
 pub struct Grid {
     pub text: String,
     found: Vec<usize>,
+    /// Sums, settings and files, above the applications.
+    answers: Vec<Answer>,
+    /// Counted through the answers first, then the applications.
     chosen: usize,
     first_row: usize,
     foot: Option<usize>,
@@ -194,28 +203,78 @@ impl Grid {
         Grid { found: apps::search(apps, ""), ..Grid::default() }
     }
 
-    pub fn filter(&mut self, apps: &[App]) {
+    pub fn filter(&mut self, apps: &[App], answers: Vec<Answer>, size: (u32, u32)) {
         self.found = apps::search(apps, &self.text);
-        self.chosen = 0;
+        self.answers = answers;
+        self.answers.truncate(answers_that_fit(size));
+        // Whoever types a name means the program, whoever types a sum its result.
+        let sum = self.answers.first().is_some_and(|a| a.text.starts_with("= "));
+        self.chosen = if sum || self.found.is_empty() { 0 } else { self.answers.len() };
         self.first_row = 0;
     }
 
-    pub fn chosen(&self) -> Option<usize> {
-        self.found.get(self.chosen).copied()
+    /// Files come later than the rest, and must not move the choice away.
+    pub fn add_files(&mut self, files: Vec<Answer>, size: (u32, u32)) {
+        let before = self.answers.len();
+        self.answers.extend(files);
+        self.answers.truncate(answers_that_fit(size));
+        if self.chosen >= before && !self.found.is_empty() {
+            self.chosen += self.answers.len() - before;
+        }
+        self.show_chosen(size);
     }
 
-    pub fn step(&mut self, by: i32, size: (u32, u32)) {
-        let last = self.found.len().saturating_sub(1) as i32;
-        self.chosen = (self.chosen as i32 + by).clamp(0, last) as usize;
-        let row = self.chosen / columns(size);
-        self.first_row = self.first_row.clamp((row + 1).saturating_sub(rows(size)), row);
+    pub fn answer(&self, i: usize) -> Option<&Answer> {
+        self.answers.get(i)
+    }
+
+    pub fn chosen(&self) -> Option<Hit> {
+        match self.chosen.checked_sub(self.answers.len()) {
+            None => Some(Hit::Answer(self.chosen)),
+            Some(n) => self.found.get(n).map(|i| Hit::App(*i)),
+        }
+    }
+
+    fn top(&self) -> f32 {
+        TOP + self.answers.len() as f32 * LINE_UP
+    }
+
+    pub fn rows(&self, size: (u32, u32)) -> usize {
+        (((size.1 as f32 - self.top() - FOOT) / CELL.1) as usize).max(1)
+    }
+
+    /// Left and right go one further, up and down a whole row.
+    pub fn step(&mut self, across: i32, down: i32, size: (u32, u32)) {
+        let (lines, columns) = (self.answers.len() as i32, columns(size) as i32);
+        let last = (self.answers.len() + self.found.len()).saturating_sub(1) as i32;
+        let mut now = self.chosen as i32 + across;
+        for _ in 0..down.abs() {
+            now = match down > 0 {
+                true if now < lines => now + 1,
+                true => now + columns,
+                // From any column of the first row to the last answer.
+                false if now > lines => (now - columns).max(if now < lines + columns { lines - 1 } else { lines }),
+                false => now - 1,
+            };
+        }
+        self.chosen = now.clamp(0, last) as usize;
+        self.show_chosen(size);
+    }
+
+    fn show_chosen(&mut self, size: (u32, u32)) {
+        let row = self.chosen.saturating_sub(self.answers.len()) / columns(size);
+        self.first_row = self.first_row.clamp((row + 1).saturating_sub(self.rows(size)), row);
     }
 
     pub fn scroll(&mut self, by: i32, size: (u32, u32)) -> bool {
         let all = self.found.len().div_ceil(columns(size));
-        let last = all.saturating_sub(rows(size)) as i32;
+        let last = all.saturating_sub(self.rows(size)) as i32;
         let now = (self.first_row as i32 + by).clamp(0, last) as usize;
         std::mem::replace(&mut self.first_row, now) != now
+    }
+
+    fn line(&self, i: usize, size: (u32, u32)) -> Rect {
+        Rect::new(SIDE, TOP + i as f32 * LINE_UP, size.0 as f32 - 2.0 * SIDE, LINE_UP - 4.0)
     }
 
     fn left(size: (u32, u32)) -> f32 {
@@ -225,8 +284,8 @@ impl Grid {
     /// Place on the screen of the n-th find, if it is visible.
     fn cell(&self, n: usize, size: (u32, u32)) -> Option<Rect> {
         let (row, column) = (n / columns(size), n % columns(size));
-        let row = row.checked_sub(self.first_row).filter(|r| *r < rows(size))?;
-        Some(Rect::new(Self::left(size) + column as f32 * CELL.0, TOP + row as f32 * CELL.1, CELL.0, CELL.1))
+        let row = row.checked_sub(self.first_row).filter(|r| *r < self.rows(size))?;
+        Some(Rect::new(Self::left(size) + column as f32 * CELL.0, self.top() + row as f32 * CELL.1, CELL.0, CELL.1))
     }
 
     fn foot(size: (u32, u32)) -> [(Rect, Leave, &'static str); 2] {
@@ -245,13 +304,17 @@ impl Grid {
         if let Some((_, how, _)) = Self::foot(size).into_iter().find(|(r, ..)| r.has(at)) {
             return Some(Hit::Leave(how));
         }
+        if let Some(i) = (0..self.answers.len()).find(|i| self.line(*i, size).has(at)) {
+            return Some(Hit::Answer(i));
+        }
         Some(Hit::App(self.found[self.cell_at(at, size)?]))
     }
 
     pub fn point(&mut self, at: (f64, f64), size: (u32, u32)) -> bool {
         let foot = Self::foot(size).iter().position(|(r, ..)| r.has(at));
         let mut changed = std::mem::replace(&mut self.foot, foot) != foot;
-        if let Some(n) = self.cell_at(at, size) {
+        let line = (0..self.answers.len()).find(|i| self.line(*i, size).has(at));
+        if let Some(n) = line.or_else(|| Some(self.cell_at(at, size)? + self.answers.len())) {
             changed |= std::mem::replace(&mut self.chosen, n) != n;
         }
         changed
@@ -272,18 +335,31 @@ impl Grid {
         }
         let end = search.x + 14.0 + fonts.width(shown, 15.0, false);
         if shown.is_empty() {
-            c.text(fonts, "Uygulama ara", search.x + 18.0, y, 15.0, false, p.quiet);
+            c.text(fonts, "Uygulama, dosya ya da ayar ara, hesap yap", search.x + 18.0, y, 15.0, false, p.quiet);
         }
         c.text(fonts, shown, search.x + 14.0, y, 15.0, false, p.text);
         c.fill(Rect::new(end + 1.0, y - 10.0, 1.5, 20.0), 0.5, p.blue, 1.0);
 
-        if self.found.is_empty() {
+        if self.found.is_empty() && self.answers.is_empty() {
             let text = fonts.fit(&format!("Adında \"{}\" geçen uygulama yok", self.text.trim()), 14.5, false, all.w - 2.0 * SIDE);
             c.text_centered(fonts, &text, all.w / 2.0, TOP + 60.0, 14.5, false, p.quiet);
         }
+        for (i, a) in self.answers.iter().enumerate() {
+            let r = self.line(i, size);
+            if i == self.chosen {
+                c.fill(r, 8.0, p.field, 1.0);
+            }
+            let y = r.y + r.h / 2.0;
+            c.icon(icons, &a.icon, r.x + 8.0, y - 12.0, 24.0);
+            let sum = a.text.starts_with("= ");
+            let text = fonts.fit(&a.text, if sum { 17.0 } else { 14.5 }, sum, r.w * 0.6);
+            c.text(fonts, &text, r.x + 42.0, y, if sum { 17.0 } else { 14.5 }, sum, p.text);
+            let hint = fonts.fit(&a.hint, 12.5, false, r.w * 0.32);
+            c.text(fonts, &hint, r.x + r.w - 12.0 - fonts.width(&hint, 12.5, false), y, 12.5, false, p.quiet);
+        }
         for (n, app) in self.found.iter().enumerate() {
             let (Some(r), Some(app)) = (self.cell(n, size), apps.get(*app)) else { continue };
-            if n == self.chosen {
+            if n + self.answers.len() == self.chosen {
                 c.fill(Rect::new(r.x + 4.0, r.y + 2.0, r.w - 8.0, r.h - 4.0), 10.0, p.field, 1.0);
             }
             let middle = r.x + r.w / 2.0;
@@ -293,10 +369,10 @@ impl Grid {
             }
         }
         let total = self.found.len().div_ceil(columns(size));
-        if total > rows(size) {
-            let track = (rows(size) as f32) * CELL.1 - 8.0;
-            let part = rows(size) as f32 / total as f32;
-            let y = TOP + 4.0 + track * self.first_row as f32 / total as f32;
+        if total > self.rows(size) {
+            let track = (self.rows(size) as f32) * CELL.1 - 8.0;
+            let part = self.rows(size) as f32 / total as f32;
+            let y = self.top() + 4.0 + track * self.first_row as f32 / total as f32;
             c.fill(Rect::new(all.w - 10.0, y, 4.0, track * part), 2.0, p.line, 1.0);
         }
         for (i, (r, _, text)) in Self::foot(size).into_iter().enumerate() {
@@ -332,6 +408,8 @@ pub enum Choice {
     New,
     Pin,
     Close,
+    /// The dock on one screen or on all.
+    Screens,
 }
 
 /// What a right click on the dock offers.
@@ -347,7 +425,12 @@ pub struct Menu {
 const LINE: f32 = 34.0;
 
 impl Menu {
-    pub fn of(dock: &Dock, item: usize, windows: &[Window], fonts: &Fonts) -> Option<Menu> {
+    pub fn of(dock: &Dock, item: usize, windows: &[Window], fonts: &Fonts, everywhere: bool) -> Option<Menu> {
+        if let Some(Item::Launcher) = dock.items.get(item) {
+            let text = if everywhere { "Dock yalnızca bir ekranda dursun" } else { "Dock bütün ekranlarda dursun" };
+            let width = fonts.width(text, 13.5, false) + 36.0;
+            return Some(Menu { lines: vec![(Choice::Screens, text.into())], width, ..Menu::default() });
+        }
         let Some(Item::App { id, windows: mine, pinned, .. }) = dock.items.get(item) else { return None };
         let mine: Vec<&Window> = mine.iter().filter_map(|w| windows.get(*w)).collect();
         let mut lines: Vec<(Choice, String)> =
@@ -421,16 +504,16 @@ mod tests {
 
     #[test]
     fn keys_keep_the_choice_visible() {
-        assert_eq!((columns(SIZE), rows(SIZE)), (6, 4));
         let mut g = grid(50);
-        g.step(-1, SIZE);
+        assert_eq!((columns(SIZE), g.rows(SIZE)), (6, 4));
+        g.step(-1, 0, SIZE);
         assert_eq!(g.chosen, 0);
         for _ in 0..20 {
-            g.step(6, SIZE);
+            g.step(0, 1, SIZE);
             assert!(g.cell(g.chosen, SIZE).is_some());
         }
         assert_eq!(g.chosen, 49);
-        g.step(-49, SIZE);
+        g.step(-49, 0, SIZE);
         assert_eq!(g.first_row, 0);
     }
 
@@ -453,15 +536,58 @@ mod tests {
         assert_eq!(g.hit((30.0, 510.0), SIZE), Some(Hit::Leave(Leave::Lock)));
         assert_eq!(g.hit((30.0, 30.0), SIZE), None);
         let mut empty = grid(0);
-        empty.step(1, SIZE);
+        empty.step(1, 0, SIZE);
         assert_eq!((empty.chosen(), empty.hit((25.0, 80.0), SIZE)), (None, None));
+    }
+
+    fn lines(texts: &[&str]) -> Vec<Answer> {
+        let act = crate::answers::Act::Copy(String::new());
+        texts.iter().map(|t| Answer { text: t.to_string(), hint: String::new(), icon: String::new(), act: act.clone() }).collect()
+    }
+
+    #[test]
+    fn answers_stand_above_the_applications() {
+        let mut g = grid(0);
+        g.filter(&[], lines(&["= 4"]), SIZE);
+        assert_eq!(g.chosen(), Some(Hit::Answer(0)));
+        g.found = (0..20).collect();
+        assert_eq!(g.hit((40.0, 90.0), SIZE), Some(Hit::Answer(0)));
+        assert_eq!(g.hit((40.0, 130.0), SIZE), Some(Hit::App(0)));
+        g.step(0, 1, SIZE);
+        g.step(3, 0, SIZE);
+        assert_eq!(g.chosen(), Some(Hit::App(3)));
+        g.step(0, 1, SIZE);
+        assert_eq!(g.chosen(), Some(Hit::App(9)));
+        g.step(0, -1, SIZE);
+        g.step(0, -1, SIZE);
+        assert_eq!(g.chosen(), Some(Hit::Answer(0)));
+        g.step(0, -1, SIZE);
+        assert_eq!(g.chosen(), Some(Hit::Answer(0)));
+        g.step(99, 0, SIZE);
+        assert_eq!(g.chosen(), Some(Hit::App(19)));
+    }
+
+    #[test]
+    fn late_files_do_not_move_the_choice() {
+        let mut g = grid(10);
+        g.step(2, 0, SIZE);
+        g.add_files(lines(&["a", "b"]), SIZE);
+        assert_eq!(g.chosen(), Some(Hit::App(2)));
+        g.add_files(lines(&["c"; 9]), SIZE);
+        assert_eq!(g.chosen(), Some(Hit::App(2)));
+        assert!(g.cell(2, SIZE).is_some());
+        // On a small screen they also leave room for a row.
+        let small = (320, 300);
+        let mut g = grid(3);
+        g.add_files(lines(&["c"; 9]), small);
+        assert!(g.cell(0, small).is_some_and(|r| r.y + r.h <= 300.0 - FOOT));
     }
 
     #[test]
     fn small_screens_get_a_smaller_launcher() {
         assert_eq!(launcher_size(Some((1920, 1080))), SIZE);
         assert_eq!(launcher_size(Some((300, 200))), (320, 300));
-        assert!(columns((320, 300)) >= 1 && rows((320, 300)) >= 1);
+        assert!(columns((320, 300)) >= 1 && grid(1).rows((320, 300)) >= 1);
     }
 
     #[test]

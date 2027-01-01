@@ -52,4 +52,25 @@
     <message xml:lang="tr">Bir korumayı açmak için kimlik doğrulaması gerekiyor</message>
     <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults>
   </action>
+  <action id="org.foxai.update.moment">
+    <description>Record the state of the home folders</description>
+    <description xml:lang="tr">Ev klasörlerinin durumunu kaydet</description>
+    <message>Authentication is required to record the home folders</message>
+    <message xml:lang="tr">Ev klasörlerinin durumunu kaydetmek için kimlik doğrulaması gerekiyor</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>yes</allow_active></defaults>
+  </action>
+  <action id="org.foxai.update.history">
+    <description>Change the file history</description>
+    <description xml:lang="tr">Dosya geçmişini değiştir</description>
+    <message>Authentication is required to change the file history of all users</message>
+    <message xml:lang="tr">Bütün kullanıcıların dosya geçmişini değiştirmek için kimlik doğrulaması gerekiyor</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+  </action>
+  <action id="org.foxai.update.tidy">
+    <description>Free space used by the system</description>
+    <description xml:lang="tr">Sistemin kullandığı yeri boşalt</description>
+    <message>Authentication is required to remove files the system can do without</message>
+    <message xml:lang="tr">Sistemin gerek duymadığı dosyaları silmek için kimlik doğrulaması gerekiyor</message>
+    <defaults><allow_any>auth_admin</allow_any><allow_inactive>auth_admin</allow_inactive><allow_active>auth_admin_keep</allow_active></defaults>
+  </action>
 </policyconfig>

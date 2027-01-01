@@ -19,7 +19,7 @@ gpgv --quiet --keyring "$WORK/fedora-45.gpg" "$SUMS"
 sha256sum -c --quiet --ignore-missing "$SUMS"
 
 rm -rf foxai product.img; mkdir foxai
-for p in foxai-release foxai-branding foxai-update foxai-hello foxai-driver foxai-security foxai-shell foxai-store; do
+for p in foxai-release foxai-branding foxai-update foxai-hello foxai-driver foxai-security foxai-backup foxai-storage foxai-shell foxai-store foxai-apps $(sed -n 's/^\([^#|]*\)|.*/foxai-\1/p' "$ROOT/packaging/foxai-apps/apps.txt"); do
     cp "$(ls -t "${FOXAI_RPMS:-$ROOT/rust/target/rpm}/$p"-[0-9]*.rpm | head -1)" foxai/
 done
 CREATEREPO=createrepo_c

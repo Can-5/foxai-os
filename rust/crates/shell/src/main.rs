@@ -2,6 +2,7 @@
 //! process, drawn without the graphics card, and asleep until something
 //! happens.
 
+mod answers;
 mod apps;
 mod bus;
 mod launch;
@@ -13,6 +14,8 @@ use std::collections::VecDeque;
 use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -45,9 +48,9 @@ use view::{Choice, Dock, Grid, Item, Menu};
 
 const UPDATE_STATE: &str = "/var/lib/foxai-update/state.json";
 /// Shown until the user changes the dock.
-const FIRST_PINS: [&str; 7] = [
+const FIRST_PINS: [&str; 9] = [
     "org.mozilla.firefox", "org.kde.dolphin", "org.kde.konsole", "io.github.can5.foxcenter", "org.foxai.Hello",
-    "org.foxai.Driver", "org.foxai.Security",
+    "org.foxai.Backup", "org.foxai.Storage", "org.foxai.Driver", "org.foxai.Security",
 ];
 
 /// One surface on the screen and its picture memory.
@@ -59,6 +62,13 @@ struct Panel {
     /// The compositor has said that it may be drawn.
     ready: bool,
     stale: bool,
+}
+
+/// The dock of one screen.
+struct DockPanel {
+    output: wl_output::WlOutput,
+    panel: Panel,
+    dock: Dock,
 }
 
 pub struct Shell {
@@ -74,15 +84,21 @@ pub struct Shell {
     loop_handle: LoopHandle<'static, Shell>,
     exit: bool,
 
-    dock_panel: Panel,
+    docks: Vec<DockPanel>,
+    /// A dock on each screen, or only on the first.
+    everywhere: bool,
     launcher_panel: Option<Panel>,
     menu_panel: Option<Panel>,
-    dock: Dock,
     grid: Grid,
     menu: Menu,
 
     windows: Vec<windows::Window>,
     apps: Vec<App>,
+    /// Pages of the system settings.
+    settings: Vec<App>,
+    /// Grows with every change of the search, so that old searches end.
+    search: Arc<AtomicU64>,
+    tell: channel::Sender<bus::Call>,
     folders: Vec<PathBuf>,
     pins: Vec<String>,
     icons: Icons,
@@ -133,13 +149,14 @@ fn run() -> Result<()> {
 
     let (tell, told) = channel::channel();
     let _name = bus::serve(tell.clone()).context("FoxAI Shell zaten çalışıyor olabilir")?;
-    bus::follow_desktop(tell);
+    bus::follow_desktop(tell.clone());
     handle
         .insert_source(told, |event, (), shell| {
             if let channel::Event::Msg(call) = event {
                 match call {
-                    bus::Call::Toggle => shell.toggle_launcher(),
+                    bus::Call::Toggle => shell.toggle_launcher(None),
                     bus::Call::Dark(dark) => shell.set_dark(dark),
+                    bus::Call::Files(search, paths) => shell.files_found(search, &paths),
                 }
             }
         })
@@ -155,10 +172,7 @@ fn run() -> Result<()> {
     let layers = LayerShell::bind(&globals, &qh).context("Bu masaüstü panel yerleştirmeyi desteklemiyor")?;
     let shm = Shm::bind(&globals, &qh)?;
     let folders = apps::data_folders();
-    let dock_panel = Panel::new(&compositor, &layers, &shm, &qh, Layer::Top, "dock", (360, view::DOCK_HEIGHT))?;
-    dock_panel.layer.set_anchor(Anchor::BOTTOM);
-    dock_panel.layer.set_exclusive_zone(view::DOCK_ZONE);
-    dock_panel.layer.commit();
+    let (apps, settings) = apps::read_all(&folders);
     let mut shell = Shell {
         registry: RegistryState::new(&globals),
         seats: SeatState::new(&globals, &qh),
@@ -170,14 +184,17 @@ fn run() -> Result<()> {
         cursors: CursorShapeManager::bind(&globals, &qh).ok(),
         loop_handle: handle,
         exit: false,
-        dock_panel,
+        docks: vec![],
+        everywhere: !one_screen_file().exists(),
         launcher_panel: None,
         menu_panel: None,
-        dock: Dock::default(),
         grid: Grid::default(),
         menu: Menu::default(),
         windows: Vec::new(),
-        apps: apps::read_all(&folders),
+        apps,
+        settings,
+        search: Arc::default(),
+        tell,
         pins: read_pins(),
         icons: Icons::new(&folders, true),
         folders,
@@ -205,6 +222,8 @@ fn run() -> Result<()> {
 }
 
 impl Panel {
+    // The first four are parts of the shell, borrowed one by one.
+    #[allow(clippy::too_many_arguments)]
     fn new(
         compositor: &CompositorState,
         layers: &LayerShell,
@@ -213,9 +232,10 @@ impl Panel {
         layer: Layer,
         name: &str,
         size: (u32, u32),
+        output: Option<&wl_output::WlOutput>,
     ) -> Result<Panel> {
         let surface = compositor.create_surface(qh);
-        let layer = layers.create_layer_surface(qh, surface, layer, Some(format!("foxai-{name}")), None);
+        let layer = layers.create_layer_surface(qh, surface, layer, Some(format!("foxai-{name}")), output);
         layer.set_size(size.0, size.1);
         let pool = SlotPool::new((size.0 * size.1 * 4) as usize, shm)?;
         Ok(Panel { layer, pool, size, scale: 1, ready: false, stale: true })
@@ -243,9 +263,18 @@ impl Panel {
     }
 }
 
-fn pins_file() -> PathBuf {
+fn config() -> PathBuf {
     let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
-    base.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")).join("foxai-shell/dock")
+    base.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")).join("foxai-shell")
+}
+
+fn pins_file() -> PathBuf {
+    config().join("dock")
+}
+
+/// Exists when the dock should be on one screen only.
+fn one_screen_file() -> PathBuf {
+    config().join("tek-ekran")
 }
 
 fn read_pins() -> Vec<String> {
@@ -269,7 +298,9 @@ impl Shell {
     }
 
     fn everything_stale(&mut self) {
-        self.dock_panel.stale = true;
+        for d in &mut self.docks {
+            d.panel.stale = true;
+        }
         for p in [&mut self.launcher_panel, &mut self.menu_panel].into_iter().flatten() {
             p.stale = true;
         }
@@ -291,17 +322,43 @@ impl Shell {
 
     /// Builds the dock anew from pins and windows.
     pub fn windows_changed(&mut self) {
-        let room = self.screen().map_or(1280, |s| s.0);
-        self.dock.build(&self.apps, &self.pins, &self.windows, self.update_waiting, room);
-        self.dock_panel.resize((self.dock.width, view::DOCK_HEIGHT));
+        for d in &mut self.docks {
+            let room = size_of(&self.outputs, &d.output).map_or(1280, |s| s.0);
+            d.dock.build(&self.apps, &self.pins, &self.windows, self.update_waiting, room);
+            d.panel.resize((d.dock.width, view::DOCK_HEIGHT));
+        }
     }
 
-    fn screen(&self) -> Option<(u32, u32)> {
-        let output = self.outputs.outputs().next()?;
-        let (w, h) = self.outputs.info(&output)?.logical_size?;
-        Some((w.try_into().ok()?, h.try_into().ok()?))
+    /// One dock for each screen that should have one, and none for others.
+    fn place_docks(&mut self) {
+        let all: Vec<_> = self.outputs.outputs().filter(|o| size_of(&self.outputs, o).is_some()).collect();
+        let wanted = if self.everywhere { &all[..] } else { &all[..all.len().min(1)] };
+        self.docks.retain(|d| wanted.contains(&d.output));
+        for output in wanted {
+            if self.docks.iter().any(|d| d.output == *output) {
+                continue;
+            }
+            match Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Top, "dock", (360, view::DOCK_HEIGHT), Some(output)) {
+                Ok(panel) => {
+                    panel.layer.set_anchor(Anchor::BOTTOM);
+                    panel.layer.set_exclusive_zone(view::DOCK_ZONE);
+                    panel.layer.commit();
+                    self.docks.push(DockPanel { output: output.clone(), panel, dock: Dock::default() });
+                }
+                Err(e) => eprintln!("Dock açılamadı: {e:#}"),
+            }
+        }
+        self.windows_changed();
     }
+}
 
+/// None until the screen has told its size.
+fn size_of(outputs: &OutputState, output: &wl_output::WlOutput) -> Option<(u32, u32)> {
+    let (w, h) = outputs.info(output)?.logical_size?;
+    Some((w.try_into().ok()?, h.try_into().ok()?))
+}
+
+impl Shell {
     fn save_pins(&self) {
         let text = self.pins.join("\n") + "\n";
         if let Err(e) = foxai_update_core::state::write_atomic(&pins_file(), text.as_bytes()) {
@@ -309,16 +366,20 @@ impl Shell {
         }
     }
 
-    fn toggle_launcher(&mut self) {
+    /// Without a screen KWin takes the one that is being used.
+    fn toggle_launcher(&mut self, on: Option<wl_output::WlOutput>) {
+        self.search.fetch_add(1, Ordering::Relaxed);
         self.menu_panel = None;
         if self.launcher_panel.take().is_some() {
             return;
         }
-        self.apps = apps::read_all(&self.folders);
+        (self.apps, self.settings) = apps::read_all(&self.folders);
         self.windows_changed();
         self.grid = Grid::open(&self.apps);
-        let size = view::launcher_size(self.screen());
-        match Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Overlay, "launcher", size) {
+        // It has to fit on any of them when KWin chooses.
+        let sizes = self.outputs.outputs().filter(|o| on.as_ref().is_none_or(|w| w == o)).filter_map(|o| size_of(&self.outputs, &o));
+        let size = view::launcher_size(sizes.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1))));
+        match Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Overlay, "launcher", size, on.as_ref()) {
             Ok(p) => {
                 p.layer.set_anchor(Anchor::BOTTOM);
                 p.layer.set_margin(0, 0, 12, 0);
@@ -330,16 +391,17 @@ impl Shell {
         }
     }
 
-    fn open_menu(&mut self, item: usize) {
+    fn open_menu(&mut self, on: usize, item: usize) {
         self.launcher_panel = None;
         self.menu_panel = None;
-        let Some(menu) = Menu::of(&self.dock, item, &self.windows, &self.fonts) else { return };
+        let Some(d) = self.docks.get(on) else { return };
+        let Some(menu) = Menu::of(&d.dock, item, &self.windows, &self.fonts, self.everywhere) else { return };
         let size = menu.size();
-        let screen = self.screen().map_or(1280, |s| s.0) as f32;
-        let middle = (screen - self.dock.width as f32) / 2.0 + self.dock.middle(item);
+        let screen = size_of(&self.outputs, &d.output).map_or(1280, |s| s.0) as f32;
+        let middle = (screen - d.dock.width as f32) / 2.0 + d.dock.middle(item);
         let x = (middle - size.0 as f32 / 2.0).clamp(8.0, (screen - size.0 as f32 - 8.0).max(8.0));
         self.menu = menu;
-        match Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Overlay, "menu", size) {
+        match Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Overlay, "menu", size, Some(&d.output)) {
             Ok(p) => {
                 p.layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT);
                 p.layer.set_margin(0, 0, 4, x as i32);
@@ -353,7 +415,7 @@ impl Shell {
 
     /// Starts a program and asks KWin to let its window come to the front.
     fn start(&mut self, app: App) {
-        self.launcher_panel = None;
+        let asks = self.launcher_panel.take().map(|p| p.layer).or_else(|| self.docks.first().map(|d| d.panel.layer.clone()));
         let (Some(activation), Some(seat)) = (&self.activation, &self.seat) else {
             launch::start(&app, None);
             return;
@@ -363,7 +425,7 @@ impl Shell {
             RequestData {
                 app_id: Some(app.id.clone()),
                 seat_and_serial: Some((seat.clone(), self.serial)),
-                surface: Some(self.dock_panel.layer.wl_surface().clone()),
+                surface: asks.map(|l| l.wl_surface().clone()),
                 udata: (),
             },
         );
@@ -376,14 +438,19 @@ impl Shell {
         }
     }
 
-    fn press_dock(&mut self, item: usize, button: u32) {
+    fn press_dock(&mut self, on: usize, item: usize, button: u32) {
         const RIGHT: u32 = 0x111;
         const MIDDLE: u32 = 0x112;
         let had_menu = self.menu_panel.take().is_some();
-        match (self.dock.items.get(item).cloned(), button) {
-            (Some(Item::Launcher), _) => self.toggle_launcher(),
+        let Some(d) = self.docks.get(on) else { return };
+        match (d.dock.items.get(item).cloned(), button) {
+            (Some(Item::Launcher), RIGHT) if !had_menu => self.open_menu(on, item),
+            (Some(Item::Launcher), _) => {
+                let output = d.output.clone();
+                self.toggle_launcher(Some(output));
+            }
             (Some(Item::Update), _) => self.start_id("org.foxai.Hello"),
-            (Some(Item::App { .. }), RIGHT) if !had_menu => self.open_menu(item),
+            (Some(Item::App { .. }), RIGHT) if !had_menu => self.open_menu(on, item),
             (Some(Item::App { id, .. }), MIDDLE) => self.start_id(&id),
             (Some(Item::App { id, windows, .. }), button) if button != RIGHT => {
                 self.launcher_panel = None;
@@ -419,6 +486,15 @@ impl Shell {
                 self.save_pins();
                 self.windows_changed();
             }
+            Choice::Screens => {
+                self.everywhere = !self.everywhere;
+                let file = one_screen_file();
+                let done = if self.everywhere { fs::remove_file(&file).map_err(Into::into) } else { foxai_update_core::state::write_atomic(&file, b"") };
+                if let Err(e) = done {
+                    eprintln!("Dock ayarı kaydedilemedi: {e:#}");
+                }
+                self.place_docks();
+            }
             Choice::Close => {
                 for w in self.windows.iter().filter(|w| self.menu.windows.contains(&w.handle)) {
                     w.handle.close();
@@ -429,18 +505,52 @@ impl Shell {
 
     fn press_launcher(&mut self, at: (f64, f64)) {
         let size = self.launcher_panel.as_ref().map_or((0, 0), |p| p.size);
-        match self.grid.hit(at, size) {
-            Some(view::Hit::App(i)) => {
+        if let Some(hit) = self.grid.hit(at, size) {
+            self.follow(hit);
+        }
+    }
+
+    fn follow(&mut self, hit: view::Hit) {
+        match hit {
+            view::Hit::App(i) => {
                 if let Some(app) = self.apps.get(i).cloned() {
                     self.start(app);
                 }
             }
-            Some(view::Hit::Leave(how)) => {
+            view::Hit::Answer(i) => match self.grid.answer(i).map(|a| a.act.clone()) {
+                Some(answers::Act::Copy(text)) => {
+                    self.launcher_panel = None;
+                    bus::copy(text);
+                }
+                Some(answers::Act::Start(app)) => self.start(app),
+                None => {}
+            },
+            view::Hit::Leave(how) => {
                 self.launcher_panel = None;
                 bus::leave(how);
             }
-            None => {}
         }
+    }
+
+    /// The text of the search changed.
+    fn search(&mut self) {
+        let Some(size) = self.launcher_panel.as_ref().map(|p| p.size) else { return };
+        self.grid.filter(&self.apps, answers::at_once(&self.grid.text, &self.settings), size);
+        let mine = self.search.fetch_add(1, Ordering::Relaxed) + 1;
+        let (current, text, tell) = (self.search.clone(), self.grid.text.clone(), self.tell.clone());
+        let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else { return };
+        if text.trim().chars().count() >= 3 {
+            std::thread::spawn(move || {
+                let _ = tell.send(bus::Call::Files(mine, answers::files(&home, &text, 4, &current, mine)));
+            });
+        }
+    }
+
+    fn files_found(&mut self, search: u64, paths: &[PathBuf]) {
+        let Some(p) = self.launcher_panel.as_mut().filter(|_| search == self.search.load(Ordering::Relaxed)) else { return };
+        let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+        self.grid.add_files(paths.iter().map(|f| answers::of_file(f, &home)).collect(), p.size);
+        p.stale = true;
     }
 
     fn key(&mut self, event: &KeyEvent) {
@@ -465,18 +575,18 @@ impl Shell {
         }
         let Some(panel) = &mut self.launcher_panel else { return };
         panel.stale = true;
-        let rows = view::rows(panel.size) as i32;
-        let columns = view::columns(panel.size) as i32;
+        let size = panel.size;
+        let rows = self.grid.rows(size) as i32;
         match event.keysym {
-            Keysym::Left => self.grid.step(-1, panel.size),
-            Keysym::Right | Keysym::Tab => self.grid.step(1, panel.size),
-            Keysym::Up => self.grid.step(-columns, panel.size),
-            Keysym::Down => self.grid.step(columns, panel.size),
-            Keysym::Page_Up => self.grid.step(-columns * rows, panel.size),
-            Keysym::Page_Down => self.grid.step(columns * rows, panel.size),
+            Keysym::Left => self.grid.step(-1, 0, size),
+            Keysym::Right | Keysym::Tab => self.grid.step(1, 0, size),
+            Keysym::Up => self.grid.step(0, -1, size),
+            Keysym::Down => self.grid.step(0, 1, size),
+            Keysym::Page_Up => self.grid.step(0, -rows, size),
+            Keysym::Page_Down => self.grid.step(0, rows, size),
             Keysym::Return | Keysym::KP_Enter => {
-                if let Some(app) = self.grid.chosen().and_then(|i| self.apps.get(i)).cloned() {
-                    self.start(app);
+                if let Some(hit) = self.grid.chosen() {
+                    self.follow(hit);
                 }
             }
             Keysym::BackSpace => {
@@ -485,7 +595,7 @@ impl Shell {
                 } else {
                     self.grid.text.pop();
                 }
-                self.grid.filter(&self.apps);
+                self.search();
             }
             _ if self.control => {}
             _ => {
@@ -493,7 +603,7 @@ impl Shell {
                 let before = self.grid.text.len();
                 self.grid.text.extend(typed.take(64_usize.saturating_sub(before)));
                 if self.grid.text.len() != before {
-                    self.grid.filter(&self.apps);
+                    self.search();
                 }
             }
         }
@@ -501,11 +611,13 @@ impl Shell {
 
     fn draw_all(&mut self) -> Result<()> {
         let colors = self.colors();
-        let p = &mut self.dock_panel;
-        if p.ready && p.stale
-            && let Some(mut c) = Canvas::new(p.size.0, p.size.1, p.scale)
-        {
-            self.dock.draw(&mut c, &self.fonts, &mut self.icons, colors);
+        for d in &mut self.docks {
+            let p = &mut d.panel;
+            if !p.ready || !p.stale {
+                continue;
+            }
+            let Some(mut c) = Canvas::new(p.size.0, p.size.1, p.scale) else { continue };
+            d.dock.draw(&mut c, &self.fonts, &mut self.icons, colors);
             // Clicks beside the bar belong to the window behind it.
             let region = Region::new(&self.compositor)?;
             region.add(0, view::BAR_TOP as i32, p.size.0 as i32, (view::DOCK_HEIGHT - view::BAR_TOP) as i32);
@@ -530,9 +642,11 @@ impl Shell {
     }
 
     fn panel_of(&mut self, surface: &wl_surface::WlSurface) -> Option<&mut Panel> {
-        [Some(&mut self.dock_panel), self.launcher_panel.as_mut(), self.menu_panel.as_mut()]
-            .into_iter()
-            .flatten()
+        self.docks
+            .iter_mut()
+            .map(|d| &mut d.panel)
+            .chain(self.launcher_panel.as_mut())
+            .chain(self.menu_panel.as_mut())
             .find(|p| p.layer.wl_surface() == surface)
     }
 }
@@ -544,9 +658,9 @@ impl LayerShellHandler for Shell {
             self.launcher_panel = None;
         } else if is(&self.menu_panel) {
             self.menu_panel = None;
-        } else if self.dock_panel.layer.wl_surface() == layer.wl_surface() {
-            // Its screen is gone. systemd starts the shell again on another one.
-            self.exit = true;
+        } else {
+            // Its screen is gone, or comes back in a moment with another size.
+            self.docks.retain(|d| d.panel.layer.wl_surface() != layer.wl_surface());
         }
     }
 
@@ -578,12 +692,15 @@ impl OutputHandler for Shell {
         &mut self.outputs
     }
     fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
-        self.windows_changed();
+        self.place_docks();
     }
     fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
-        self.windows_changed();
+        self.place_docks();
     }
-    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
+    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, gone: wl_output::WlOutput) {
+        self.docks.retain(|d| d.output != gone);
+        self.place_docks();
+    }
 }
 
 impl SeatHandler for Shell {
@@ -658,7 +775,7 @@ impl KeyboardHandler for Shell {
 impl PointerHandler for Shell {
     fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
         for e in events {
-            let on_dock = &e.surface == self.dock_panel.layer.wl_surface();
+            let on_dock = self.docks.iter().position(|d| &e.surface == d.panel.layer.wl_surface());
             let on_launcher = self.launcher_panel.as_ref().is_some_and(|p| p.layer.wl_surface() == &e.surface);
             let on_menu = self.menu_panel.as_ref().is_some_and(|p| p.layer.wl_surface() == &e.surface);
             match e.kind {
@@ -667,14 +784,16 @@ impl PointerHandler for Shell {
                         shape.set_shape(serial, Shape::Default);
                     }
                 }
-                PointerEventKind::Leave { .. } if on_dock => {
-                    self.dock_panel.stale |= self.dock.point(None);
+                PointerEventKind::Leave { .. } => {
+                    if let Some(d) = on_dock.and_then(|i| self.docks.get_mut(i)) {
+                        d.panel.stale |= d.dock.point(None);
+                    }
                 }
                 PointerEventKind::Press { button, serial, .. } => {
                     self.serial = serial;
-                    if on_dock {
-                        if let Some(i) = self.dock.at(e.position) {
-                            self.press_dock(i, button);
+                    if let Some(on) = on_dock {
+                        if let Some(i) = self.docks[on].dock.at(e.position) {
+                            self.press_dock(on, i, button);
                         } else {
                             self.menu_panel = None;
                         }
@@ -698,8 +817,8 @@ impl PointerHandler for Shell {
             // A launcher that opens under a resting pointer keeps its first choice.
             let entered = matches!(e.kind, PointerEventKind::Enter { .. });
             if matches!(e.kind, PointerEventKind::Motion { .. }) || (entered && !on_launcher) {
-                if on_dock {
-                    self.dock_panel.stale |= self.dock.point(Some(e.position));
+                if let Some(d) = on_dock.and_then(|i| self.docks.get_mut(i)) {
+                    d.panel.stale |= d.dock.point(Some(e.position));
                 } else if on_launcher && let Some(p) = &mut self.launcher_panel {
                     p.stale |= self.grid.point(e.position, p.size);
                 } else if on_menu && let Some(p) = &mut self.menu_panel {

@@ -15,8 +15,10 @@ else
     REPOS=()
 fi
 LIST="$(sed -n '/^%packages/,/^%end/p' "$KS" | grep -vE '^(%|#|$)')"
-# Our own packages are not in Fedora's repositories.
-mapfile -t WANT < <(grep -v '^-' <<< "$LIST" | grep -v '^foxai-')
+# Our own packages are not in Fedora's repositories, but what they need is.
+RPMS="${FOXAI_RPMS:-$HERE/../../rust/target/rpm}"
+mapfile -t WANT < <(grep -v '^-' <<< "$LIST" | grep -v '^foxai-'
+    rpm -qp --requires "$RPMS"/foxai-*.rpm 2> /dev/null | grep -vE '^(rpmlib|foxai-|config\(|/bin/sh|rtld)' | sort -u)
 EXCLUDE="$(sed -n 's/^-//p' <<< "$LIST" | paste -sd,)"
 [ ${#REPOS[@]} = 0 ] && DIR="$CACHE" || DIR=/nonexistent
 unshare -r dnf5 --installroot="$CACHE/root" --setopt=reposdir="$DIR" --setopt=cachedir="$CACHE/cache" \

@@ -49,10 +49,14 @@ pub fn day(seconds: u64) -> String {
 
 /// The update service as one window sees it.
 pub struct Session {
+    /// For threads that have news.
+    pub ctx: egui::Context,
     pub bus: Bus,
     pub report: Option<Result<Report, String>>,
     /// What is being done, while something is.
     pub job: Option<String>,
+    /// Work of the window itself, which the service knows nothing of.
+    pub own: Option<String>,
     /// How the last job ended, and whether that was bad.
     pub notice: Option<(String, bool)>,
     /// Times are formatted once.
@@ -66,7 +70,7 @@ impl Session {
         theme::follow_desktop(cc.egui_ctx.clone());
         let bus = Bus::start(cc.egui_ctx.clone());
         bus.ask(Ask::Report);
-        Session { bus, report: None, job: None, notice: None, days: HashMap::new(), read: Instant::now() }
+        Session { ctx: cc.egui_ctx.clone(), bus, report: None, job: None, own: None, notice: None, days: HashMap::new(), read: Instant::now() }
     }
 
     pub fn day(&mut self, seconds: u64) -> String {
@@ -126,7 +130,7 @@ impl Session {
     fn strip(&mut self, ui: &mut Ui) {
         let p = palette(ui);
         ui.horizontal(|ui| {
-            if let Some(job) = &self.job {
+            if let Some(job) = self.job.as_ref().or(self.own.as_ref()) {
                 ui.add(egui::Spinner::new().size(16.0).color(p.fox));
                 ui.add(egui::Label::new(job).truncate());
                 return;
@@ -172,7 +176,7 @@ impl Session {
                     }
                 }
             });
-        if self.job.is_some() || self.notice.is_some() {
+        if self.job.is_some() || self.own.is_some() || self.notice.is_some() {
             egui::Panel::bottom("strip")
                 .frame(Frame::new().fill(p.rail).inner_margin(Margin::symmetric(24, 8)))
                 .show(ui, |ui| self.strip(ui));
@@ -232,6 +236,12 @@ pub const RESTART: (&str, &str, &str) = (
     "Açık dosyalarınızı kaydedin. Hazır bir güncelleme varsa denenir, sağlıklı açılmazsa bu sisteme kendiliğinden dönülür.",
     "Yeniden başlat",
 );
+
+/// One line of a list, filled from the right: first the button, last the name,
+/// which takes what is left. Only as high as its content.
+pub fn row(ui: &mut Ui, show: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| ui.with_layout(Layout::right_to_left(Align::Center), show));
+}
 
 pub fn title(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).font(theme::strong(theme::TITLE)));

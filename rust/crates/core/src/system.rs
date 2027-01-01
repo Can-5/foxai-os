@@ -1,6 +1,9 @@
 //! The machine as it is: commands, mounts, boot loader variables.
 
+use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
+use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -30,6 +33,23 @@ pub fn run(program: &str, args: &[&str]) -> Result<String> {
         bail!("{program} {} başarısız: {}", args.join(" "), tail(err.trim(), 600));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Where other filesystems are mounted.
+pub fn mount_points() -> HashSet<PathBuf> {
+    let text = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    text.lines().filter_map(|l| l.split(' ').nth(4)).map(unescape).collect()
+}
+
+/// The kernel writes a space as `\040`.
+fn unescape(path: &str) -> PathBuf {
+    let (mut out, mut rest) = (vec![], path.as_bytes());
+    while let Some((first, after)) = rest.split_first() {
+        let code = after.get(..3).filter(|_| *first == b'\\').and_then(|d| u8::from_str_radix(std::str::from_utf8(d).ok()?, 8).ok());
+        out.push(code.unwrap_or(*first));
+        rest = if code.is_some() { &after[3..] } else { after };
+    }
+    PathBuf::from(OsString::from_vec(out))
 }
 
 pub fn succeeds(program: &str, args: &[&str]) -> bool {

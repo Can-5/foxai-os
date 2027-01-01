@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FoxAI Backup
+Comment=Earlier versions of your files and encrypted backups
+Comment[tr]=Dosyalarınızın eski halleri ve USB diske şifreli yedek
+Exec=foxai-backup
+Icon=org.foxai.Backup
+Categories=System;Archiving;
+Keywords=backup;restore;history;undelete;yedek;geçmiş;silinen;geri;kurtar;
+StartupWMClass=org.foxai.Backup

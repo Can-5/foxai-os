@@ -16,7 +16,7 @@ RPMSIGN="$(tool rpmsign "$CACHE/foxai-os-sign/tools")"
 CREATEREPO="$(tool createrepo_c "$CACHE/foxai-os-iso/tools")"
 
 DIR="$OUT/repo/45/x86_64"; mkdir -p "$DIR"
-for name in foxai-release foxai-branding foxai-update foxai-hello foxai-driver foxai-security foxai-shell foxai-store; do
+for name in foxai-release foxai-branding foxai-update foxai-hello foxai-driver foxai-security foxai-backup foxai-storage foxai-shell foxai-store foxai-apps $(sed -n 's/^\([^#|]*\)|.*/foxai-\1/p' "$ROOT/packaging/foxai-apps/apps.txt"); do
     new="$(ls -t "${FOXAI_RPMS:-$ROOT/rust/target/rpm}/$name"-[0-9]*.rpm | head -1)"
     # The same version with other contents would confuse every computer.
     [ ! -e "$DIR/$(basename "$new")" ] || { echo "zaten yayında: $(basename "$new")"; continue; }

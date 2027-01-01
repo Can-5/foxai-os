@@ -19,9 +19,9 @@ room() {
     done
     echo "FAIL: boş bellek yetersiz"; return 1
 }
-for t in ${FOXAI_TESTS:-scenarios driver service recovery secureboot mok devices sources}; do
+for t in ${FOXAI_TESTS:-scenarios driver service history recovery secureboot mok devices sources}; do
     { room && "$HERE/$t.sh"; echo "### sonuç $?"; } > "$OUT.$t" 2>&1
 done
-cat "$OUT".{scenarios,service,recovery,secureboot,mok,devices,driver,sources} >> "$OUT"
+cat "$OUT".{scenarios,service,history,recovery,secureboot,mok,devices,driver,sources} >> "$OUT"
 step "$HERE/channels.sh" "${@:-mainline}"
 grep -E '^== |^### sonuç|FAIL' "$OUT"

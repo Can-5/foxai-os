@@ -1,6 +1,7 @@
 //! D-Bus: the shell's own name, the desktop's light or dark wish, and what
 //! ends a session.
 
+use std::path::PathBuf;
 use std::thread;
 
 use smithay_client_toolkit::reexports::calloop::channel::Sender;
@@ -14,6 +15,8 @@ const PATH: &str = "/org/foxai/Shell";
 pub enum Call {
     Toggle,
     Dark(bool),
+    /// What the search with this number found.
+    Files(u64, Vec<PathBuf>),
 }
 
 struct Service(Sender<Call>);
@@ -64,6 +67,18 @@ fn watch(tell: &Sender<Call>) -> zbus::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Hands a text to Plasma's clipboard, which keeps it when the launcher closes.
+pub fn copy(text: String) {
+    thread::spawn(move || {
+        let result = Connection::session().and_then(|bus| {
+            bus.call_method(Some("org.kde.klipper"), "/klipper", Some("org.kde.klipper.klipper"), "setClipboardContents", &(text.as_str(),))
+        });
+        if let Err(e) = result {
+            eprintln!("Panoya kopyalanamadı: {e}");
+        }
+    });
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

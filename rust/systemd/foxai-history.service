@@ -1,0 +1,10 @@
+[Unit]
+Description=FoxAI OS: record the home folders
+RequiresMountsFor=/home /var
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/foxai-update dosyalar otomatik
+CPUWeight=idle
+IOWeight=1
+Nice=10

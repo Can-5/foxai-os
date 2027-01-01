@@ -2,7 +2,9 @@
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export FOXAI_VM_DIR="$HOME/.cache/foxai-os-vm/s-$NAME" FOXAI_VM_PORT="$PORT" FOXAI_VM_MB="${MB:-1536}"
 mkdir -p "$FOXAI_VM_DIR"; FAILED=0
-vm() { "$HERE/vm.sh" "$@"; }
+# Two runs of one test would share its VM and spoil each other.
+exec 9> "$FOXAI_VM_DIR/lock"; flock -n 9 || { echo "$NAME testi zaten çalışıyor" >&2; exit 1; }
+vm() { "$HERE/vm.sh" "$@" 9>&-; }
 in_vm() { vm ssh "$@"; }
 is() { if [ "$2" = "$3" ]; then echo "  PASS: $1"; else echo "  FAIL: $1 (beklenen '$2', gelen '$3')"; FAILED=1; fi; }
 has() { case "$3" in *"$2"*) echo "  PASS: $1";; *) echo "  FAIL: $1 ('$2' yok: $3)"; FAILED=1;; esac; }

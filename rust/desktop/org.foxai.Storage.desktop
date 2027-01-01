@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=FoxAI Storage
+Comment=What fills the disk and what can go
+Comment[tr]=Diski ne dolduruyor, ne silinebilir
+Exec=foxai-storage
+Icon=org.foxai.Storage
+Categories=System;Utility;
+Keywords=disk;space;clean;trash;yer;temizlik;çöp;boyut;dolu;
+StartupWMClass=org.foxai.Storage

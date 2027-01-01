@@ -11,6 +11,7 @@ export FOXAI_VM_DIR="$HOME/.cache/foxai-os-iso/upgrade" FOXAI_VM_PORT=2371 FOXAI
 mkdir -p "$FOXAI_VM_DIR"; FAILED=0
 in_vm() { "$VM" ssh "$@"; }
 is() { if [ "$2" = "$3" ]; then echo "  PASS: $1"; else echo "  FAIL: $1 (beklenen '$2', gelen '$3')"; FAILED=1; fi; }
+newest() { in_vm "dnf5 -q --repo=foxai repoquery --latest-limit=1 --qf '%{version}-%{release}' $1"; }
 version() { in_vm "rpm -q --qf '%{VERSION}-%{RELEASE}' $1"; }
 trap '"$VM" kill' EXIT
 cp --reflink=auto "$DISK" "$FOXAI_VM_DIR/disk.qcow2"; cp "$FIRMWARE" "$FOXAI_VM_DIR/vars.fd"
@@ -26,8 +27,10 @@ is "çalışan sistem değişmedi" 0.1.0-1.fc45 "$(version foxai-update)"
 in_vm systemctl reboot; sleep 5; "$VM" wait 240 || exit 1
 for _ in $(seq 90); do in_vm 'foxai-update durum' 2>/dev/null | grep -q '^\*.*sağlıklı' && break; sleep 2; done
 is "yeni sistem sağlıklı" 1 "$(in_vm 'foxai-update durum' | grep -c '^\*.*sağlıklı')"
-is "foxai-update yeni" 0.2.0-1.fc45 "$(version foxai-update)"
-is "foxai-hello yeni" 0.2.0-1.fc45 "$(version foxai-hello)"
+is "foxai-update yeni" "$(newest foxai-update)" "$(version foxai-update)"
+is "foxai-hello yeni" "$(newest foxai-update)" "$(version foxai-hello)"
+is "yeni uygulamalar da geldi" 2 "$(in_vm 'rpm -q foxai-backup foxai-storage | grep -c ^foxai')"
+is "restic de geldi" 0 "$(in_vm 'rpm -q restic >/dev/null; echo $?')"
 is "foxai-branding yeni" 45-2.fc45 "$(version foxai-branding)"
 is "dokunmatik ekran yokken ekran klavyesi yok" 0 "$(in_vm 'pgrep -c plasma-keyboard')"
 is "paket imzası FoxAI'nin" 1 "$(in_vm 'rpm -q --qf "%{OPENPGP:pgpsig}\n" foxai-update' | grep -c d7219aab9dc90fcd)"

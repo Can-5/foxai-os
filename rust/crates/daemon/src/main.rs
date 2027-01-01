@@ -136,6 +136,28 @@ impl Service {
         self.job("org.foxai.update.protect", &["guvenlik", fix.name()], &h, c).await
     }
 
+    /// A snapshot of `/home` now. It costs next to nothing, and only the
+    /// timer deletes for space, so a person at the computer needs no password.
+    async fn take_moment(&self, #[zbus(header)] h: Header<'_>, #[zbus(connection)] c: &zbus::Connection) -> fdo::Result<()> {
+        self.job("org.foxai.update.moment", &["dosyalar", "al"], &h, c).await
+    }
+
+    /// Zero stands for all of them. They hold the files of every user.
+    async fn forget_moment(&self, moment: u64, #[zbus(header)] h: Header<'_>, #[zbus(connection)] c: &zbus::Connection) -> fdo::Result<()> {
+        let which = if moment == 0 { "hepsi".to_string() } else { moment.to_string() };
+        self.job("org.foxai.update.history", &["dosyalar", "sil", &which], &h, c).await
+    }
+
+    async fn keep_history(&self, on: bool, #[zbus(header)] h: Header<'_>, #[zbus(connection)] c: &zbus::Connection) -> fdo::Result<()> {
+        self.job("org.foxai.update.history", &["dosyalar", if on { "ac" } else { "kapat" }], &h, c).await
+    }
+
+    /// Removes what the system can do without.
+    async fn tidy(&self, name: &str, #[zbus(header)] h: Header<'_>, #[zbus(connection)] c: &zbus::Connection) -> fdo::Result<()> {
+        let junk = foxai_update_core::tidy::Junk::parse(name).map_err(invalid)?;
+        self.job("org.foxai.update.tidy", &["yer-ac", junk.name()], &h, c).await
+    }
+
     /// One line of what is being done.
     #[zbus(signal)]
     async fn progress(emitter: &zbus::object_server::SignalEmitter<'_>, line: &str) -> zbus::Result<()>;

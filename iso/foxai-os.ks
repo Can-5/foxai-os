@@ -15,8 +15,12 @@ foxai-update
 foxai-hello
 foxai-driver
 foxai-security
+foxai-backup
+foxai-storage
 foxai-shell
 foxai-store
+# Evrak, Tutanak, Buyur and the others. It recommends them, so each can go.
+foxai-apps
 # Fedora's name and pictures belong to Fedora.
 -fedora-logos
 generic-logos

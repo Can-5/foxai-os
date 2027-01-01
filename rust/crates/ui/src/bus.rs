@@ -24,6 +24,11 @@ pub enum Ask {
     Driver(&'static str),
     Key,
     Protect(&'static str),
+    TakeMoment,
+    /// Zero: all.
+    ForgetMoment(u64),
+    KeepHistory(bool),
+    Tidy(&'static str),
     Restart,
 }
 
@@ -119,6 +124,10 @@ fn call(bus: &Connection, ask: Ask) -> zbus::Result<()> {
         Ask::Driver(name) => service!("SetDriver", &(name,)),
         Ask::Key => service!("EnrollKey", &()),
         Ask::Protect(name) => service!("Protect", &(name,)),
+        Ask::TakeMoment => service!("TakeMoment", &()),
+        Ask::ForgetMoment(m) => service!("ForgetMoment", &(m,)),
+        Ask::KeepHistory(on) => service!("KeepHistory", &(on,)),
+        Ask::Tidy(name) => service!("Tidy", &(name,)),
         Ask::Pause(days) => service!("Pause", &(days,)),
         Ask::Restart => bus.call_method(
             Some("org.freedesktop.login1"),

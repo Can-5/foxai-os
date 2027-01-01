@@ -21,12 +21,16 @@ is "servis boşta çalışmıyor" inactive "$(in_vm systemctl is-active foxai-up
 has "rapor herkese açık" '\"kernel\":\"7.2.11' "$(in_vm "runuser -u misafir -- $CALL GetReport" 2>&1)"
 is "çağrılınca başladı" active "$(in_vm systemctl is-active foxai-updated)"
 in_vm "awk '/VmRSS|RssAnon/{print \"  \"\$0}' /proc/\$(pidof foxai-updated)/status"
-for m in 'Prepare b false' 'Rollback s 1' 'SetChannel s testing' 'SetMode s kapali' 'Pause u 5' 'Clean' 'Check' 'SetDriver s nvidia' 'EnrollKey' 'Protect s ssh'; do
+for m in 'Prepare b false' 'Rollback s 1' 'SetChannel s testing' 'SetMode s kapali' 'Pause u 5' 'Clean' 'Check' 'SetDriver s nvidia' 'EnrollKey' 'Protect s ssh' 'TakeMoment' 'ForgetMoment t 0' 'KeepHistory b false' 'Tidy s paketler'; do
     has "yetkisiz kullanıcı: $m" "Access denied" "$(in_vm "runuser -u misafir -- $CALL $m" 2>&1)"
 done
 is "yetkisiz çağrı bir şey değiştirmedi" "stable bildir" "$(in_vm "foxai-update durum --json" | jq -r '.channel + " " + (.policy.mode | sub("notify";"bildir"))')"
 has "seçenek gibi görünen ad reddedildi" "Geçersiz" "$(in_vm "$CALL Rollback s -- '--json'" 2>&1)"
 has "bilinmeyen kanal reddedildi" "kanal yok" "$(in_vm "$CALL SetChannel s 'x; reboot'" 2>&1)"
+has "bilinmeyen temizlik reddedildi" "temizlik yok" "$(in_vm "$CALL Tidy s /var" 2>&1)"
+in_vm "$CALL TakeMoment; sleep 2; $CALL KeepHistory b false; sleep 1"
+has "servis üzerinden kayıt alındı ve kapatıldı" "kapalı 1" "$(in_vm 'foxai-update dosyalar | tr "\n" " " | sed "s/ [0-9]\{9,\}.*/ 1/"')"
+in_vm "$CALL ForgetMoment t 0; sleep 2"; is "servis üzerinden silindi" 0 "$(in_vm 'ls /home/.foxai-gecmis | wc -l')"
 in_vm "$CALL SetChannel s testing; sleep 1; $CALL Pause u 3; sleep 1"
 is "yönetici kanalı değiştirdi" testing "$(in_vm "foxai-update durum --json" | jq -r .channel)"
 is "duraklatıldı" "Otomatik güncelleme kapalı ya da duraklatılmış" "$(in_vm foxai-update otomatik)"

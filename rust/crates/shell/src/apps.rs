@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, btree_map::Entry};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct App {
     /// Name of the file without ".desktop"; folders become dashes.
     pub id: String,
@@ -18,6 +18,13 @@ pub struct App {
     words: String,
 }
 
+impl App {
+    /// A program of our own choice, which no desktop entry describes.
+    pub fn own(id: &str, name: &str, command: Vec<String>) -> App {
+        App { id: id.into(), name: name.into(), command, ..App::default() }
+    }
+}
+
 /// Folders with `applications` and `icons`, the most important first.
 pub fn data_folders() -> Vec<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
@@ -27,7 +34,9 @@ pub fn data_folders() -> Vec<PathBuf> {
     std::iter::once(own).chain(system.split(':').filter(|d| !d.is_empty()).map(PathBuf::from)).collect()
 }
 
-pub fn read_all(folders: &[PathBuf]) -> Vec<App> {
+/// Applications, and the pages of the system settings, which hide themselves
+/// from menus and are only found by searching.
+pub fn read_all(folders: &[PathBuf]) -> (Vec<App>, Vec<App>) {
     let language = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
         .find_map(|v| std::env::var(v).ok().filter(|s| !s.is_empty()))
@@ -54,9 +63,13 @@ pub fn read_all(folders: &[PathBuf]) -> Vec<App> {
             }
         }
     }
-    let mut apps: Vec<App> = found.into_values().flatten().collect();
-    apps.sort_by_cached_key(|a| fold(&a.name));
-    apps
+    let mut all: Vec<App> = found.into_values().flatten().collect();
+    all.sort_by_cached_key(|a| fold(&a.name));
+    all.into_iter().partition(|a| !is_page(&a.id))
+}
+
+fn is_page(id: &str) -> bool {
+    id.starts_with("kcm_")
 }
 
 fn parse(id: &str, text: &str, language: &str) -> Option<App> {
@@ -78,7 +91,7 @@ fn parse(id: &str, text: &str, language: &str) -> Option<App> {
     };
     let lists_kde = |k: &str| get(k).map(|v| v.split(';').any(|d| d == "KDE"));
     if get("Type") != Some("Application")
-        || yes("NoDisplay")
+        || (yes("NoDisplay") && !is_page(id))
         || yes("Hidden")
         || lists_kde("OnlyShowIn") == Some(false)
         || lists_kde("NotShowIn") == Some(true)
@@ -287,7 +300,11 @@ mod tests {
             fs::create_dir_all(base.join("applications/kde")).unwrap();
             fs::write(base.join("applications/kde/d.desktop"), text).unwrap();
         }
-        assert_eq!(read_all(std::slice::from_ref(&system))[0].id, "kde-d");
-        assert!(read_all(&[own, system]).is_empty());
+        let page = FILE.replace("Icon=", "NoDisplay=true\nIcon=");
+        fs::write(system.join("applications/kcm_x.desktop"), &page).unwrap();
+        fs::write(system.join("applications/other.desktop"), &page).unwrap();
+        let (apps, pages) = read_all(std::slice::from_ref(&system));
+        assert_eq!((apps.len(), apps[0].id.as_str(), pages.len(), pages[0].id.as_str()), (1, "kde-d", 1, "kcm_x"));
+        assert!(read_all(&[own, system]).0.is_empty());
     }
 }

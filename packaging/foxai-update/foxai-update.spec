@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           foxai-update
-Version:        0.2.0
+Version:        0.3.0
 Release:        1%{?dist}
 Summary:        Atomic system updates with automatic return for FoxAI OS
 License:        MIT
@@ -27,6 +27,8 @@ one boot and keeps it only when it is healthy.
 Summary:        Window for FoxAI OS updates, history and resource use
 Requires:       %{name}%{?_isa} = %{version}-%{release}
 Requires:       google-noto-sans-fonts libglvnd-egl libxkbcommon libnotify hicolor-icon-theme
+# Brings them to installations from before 0.3.0 as well.
+Recommends:     foxai-backup foxai-storage
 
 %description -n foxai-hello
 Shows what runs, what is waiting and what you can return to, and asks the
@@ -50,6 +52,25 @@ Recommends:     firewalld
 %description -n foxai-security
 Shows what protects this computer and which programs the network can reach.
 
+%package -n foxai-backup
+Summary:        Earlier versions of your files, and encrypted backups
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+Requires:       google-noto-sans-fonts libglvnd-egl libxkbcommon hicolor-icon-theme
+Requires:       btrfs-progs coreutils restic xdg-utils
+
+%description -n foxai-backup
+Records the home folders every hour, shows what was deleted or changed and
+brings it back. Makes encrypted backups on a removable disk with restic.
+
+%package -n foxai-storage
+Summary:        Shows what fills the disk and removes what can go
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+Requires:       google-noto-sans-fonts libglvnd-egl libxkbcommon hicolor-icon-theme
+Requires:       glib2 xdg-utils
+
+%description -n foxai-storage
+Measures folders, and empties trash, caches, old systems and logs when asked.
+
 %package -n foxai-shell
 Summary:        Dock and application launcher for KDE Plasma
 Requires:       google-noto-sans-fonts libxkbcommon hicolor-icon-theme breeze-icon-theme
@@ -69,7 +90,7 @@ cargo build --release --offline --locked
 cargo test --release --offline --locked
 
 %install
-for program in foxai-update foxai-updated foxai-hello foxai-driver foxai-security foxai-shell; do
+for program in foxai-update foxai-updated foxai-hello foxai-driver foxai-security foxai-backup foxai-storage foxai-shell; do
     install -Dm0755 -t %{buildroot}%{_bindir} ${CARGO_TARGET_DIR:-target}/release/$program
 done
 install -Dm0644 -t %{buildroot}%{_datadir}/applications desktop/org.foxai.*.desktop
@@ -94,6 +115,7 @@ enable foxai-update-boot-check.service
 enable foxai-update-emergency.service
 enable foxai-update-auto.timer
 PRESET
+echo 'enable foxai-history.timer' > %{buildroot}%{_presetdir}/80-foxai-backup.preset
 
 %post
 %systemd_post foxai-update-finalize.service foxai-update-boot-check.service foxai-update-emergency.service foxai-update-auto.timer
@@ -145,6 +167,28 @@ fi
 %{_datadir}/applications/org.foxai.Security.desktop
 %{_datadir}/icons/hicolor/scalable/apps/org.foxai.Security.svg
 
+%post -n foxai-backup
+%systemd_post foxai-history.timer
+if [ "$1" = 1 ] && [ -d /run/systemd/system ]; then
+    systemctl start foxai-history.timer || :
+fi
+
+%preun -n foxai-backup
+%systemd_preun foxai-history.timer
+
+%files -n foxai-backup
+%{_bindir}/foxai-backup
+%{_datadir}/applications/org.foxai.Backup.desktop
+%{_datadir}/icons/hicolor/scalable/apps/org.foxai.Backup.svg
+%{_unitdir}/foxai-history.service
+%{_unitdir}/foxai-history.timer
+%{_presetdir}/80-foxai-backup.preset
+
+%files -n foxai-storage
+%{_bindir}/foxai-storage
+%{_datadir}/applications/org.foxai.Storage.desktop
+%{_datadir}/icons/hicolor/scalable/apps/org.foxai.Storage.svg
+
 %post -n foxai-shell
 %systemd_user_post foxai-shell.service
 
@@ -160,6 +204,11 @@ fi
 %{_datadir}/plasma/shells/org.kde.plasma.desktop/contents/updates/foxai-shell-layout.js
 
 %changelog
+* Fri Jan 01 2027 FoxAI OS Team <team@foxai.os> - 0.3.0-1
+- New: FoxAI Backup, hourly history of the home folders and encrypted backups
+- New: FoxAI Storage
+- Launcher: sums, units, files and pages of the system settings
+- Dock on every screen
 * Thu Dec 31 2026 FoxAI OS Team <team@foxai.os> - 0.2.0-1
 - Device check before kernel updates, tested and held kernels
 - NVIDIA driver as an update that can be undone, signing key for Secure Boot

@@ -1,0 +1,17 @@
+[package]
+name = "foxai-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+foxai-ui = { path = "../ui" }
+foxai-update-core = { path = "../core" }
+anyhow.workspace = true
+eframe.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
