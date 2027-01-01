@@ -275,11 +275,12 @@ const path = (d, cls) => {
 /* Is the download whole? The file is read here and goes nowhere. */
 {
   const KNOWN = {
+    "51c6de14ce7b72694db6e3c45540ecabb324fb4220bd4e6eeaefa619eecde6e3": "0.4.0",
     d8e49fd1aae1ebf5c4525989e4732b78d91cb2eb4b2b805f9eebd6a1911c66a9: "0.3.0",
     "936bab4d191949dc5fc15809c859f7bc54acb9021fc8917ab8fc6a309ab344a6": "0.2.1",
     "139166a821845f8e7bed787cb4f78dab822ed82eb400d3a25921a185ebe2d9eb": "0.2.0",
   };
-  const NEWEST = "0.3.0", SIZES = { 1309999104: true, 1276837888: true };
+  const NEWEST = "0.4.0", SIZES = { 1328873472: true, 1309999104: true, 1276837888: true };
   const box = document.getElementById("check"), input = box.querySelector("input");
   const bar = box.querySelector("progress"), verdict = box.querySelector(".verdict");
   let worker;
