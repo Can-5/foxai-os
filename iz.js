@@ -271,3 +271,51 @@ const path = (d, cls) => {
     });
   });
 }
+
+/* Is the download whole? The file is read here and goes nowhere. */
+{
+  const KNOWN = {
+    d8e49fd1aae1ebf5c4525989e4732b78d91cb2eb4b2b805f9eebd6a1911c66a9: "0.3.0",
+    "936bab4d191949dc5fc15809c859f7bc54acb9021fc8917ab8fc6a309ab344a6": "0.2.1",
+    "139166a821845f8e7bed787cb4f78dab822ed82eb400d3a25921a185ebe2d9eb": "0.2.0",
+  };
+  const NEWEST = "0.3.0", SIZES = { 1309999104: true, 1276837888: true };
+  const box = document.getElementById("check"), input = box.querySelector("input");
+  const bar = box.querySelector("progress"), verdict = box.querySelector(".verdict");
+  let worker;
+  const say = (text) => { bar.hidden = true; verdict.textContent = text; };
+  const look = (file) => {
+    if (!file) return;
+    worker?.terminate();
+    if (!SIZES[file.size]) {
+      const gb = (file.size / 1e9).toLocaleString("tr", { maximumFractionDigits: 2 });
+      return say(`Bu, FoxAI OS 45'in bir ISO'su değil ya da yarım inmiş (${gb} GB). Yeniden indirin.`);
+    }
+    worker = new Worker("sha256.js");
+    bar.hidden = false; bar.value = 0;
+    verdict.textContent = "Dosya okunuyor.";
+    worker.onerror = () => say("Tarayıcınız bu hesabı yapamadı. Aşağıdaki komutu kullanın.");
+    worker.onmessage = ({ data }) => {
+      if (data.part !== undefined) { bar.value = data.part; return; }
+      worker.terminate();
+      if (data.failed) return say("Dosya okunamadı. Yerinden kaldırılmış olabilir, yeniden seçin.");
+      const found = KNOWN[data.sum];
+      if (!found) return say("Dosya bozuk. Kurmayın, yeniden indirin.");
+      say(found === NEWEST ? `Sağlam. Bu, FoxAI OS 45 ${found}.` : `Sağlam, ama eski: FoxAI OS 45 ${found}. Yenisi ${NEWEST}.`);
+    };
+    worker.postMessage(file);
+  };
+  input.addEventListener("change", () => { look(input.files[0]); input.value = ""; });
+  // A file dropped beside the box would otherwise replace the page.
+  for (const kind of ["dragover", "drop"]) addEventListener(kind, (e) => e.preventDefault());
+  box.addEventListener("dragover", () => box.classList.add("over"));
+  box.addEventListener("dragleave", () => box.classList.remove("over"));
+  box.addEventListener("drop", (e) => { box.classList.remove("over"); look(e.dataTransfer.files[0]); });
+}
+
+/* A link to a question opens it */
+{
+  const open = () => { const d = document.getElementById(location.hash.slice(1)); if (d?.tagName === "DETAILS") d.open = true; };
+  addEventListener("hashchange", open);
+  open();
+}

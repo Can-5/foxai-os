@@ -138,6 +138,48 @@ section { padding-block: clamp(64px, 11vw, 150px); }
 #kurulum h3 { margin-top: 30px; }
 #kurulum .measure { margin-top: 8px; }
 
+.check { max-width: 62ch; margin: 16px 0 46px; padding: clamp(20px, 3.4vw, 32px); background: var(--deep); border: 1px solid var(--line); border-radius: 8px; transition: border-color 0.2s; }
+.check.over { border-color: var(--sky); }
+#kurulum .check h3 { margin: 0; }
+.check p { color: var(--quiet); margin-top: 8px; }
+.check .actions { margin-top: 18px; }
+.check label { position: relative; }
+.check input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; font-size: 0; }
+.check label:focus-within { outline: 3px solid var(--sky); outline-offset: 3px; }
+.check progress { display: block; width: 100%; height: 8px; margin-top: 22px; accent-color: var(--sky); }
+.check progress[hidden] { display: none; }
+.check .verdict { color: var(--ink); font: 650 1.15rem/1.4 Schibsted, sans-serif; margin-top: 16px; overflow-wrap: anywhere; }
+.check .verdict:empty { display: none; }
+.check .note { font-size: 0.95rem; }
+.check .note code { overflow-wrap: anywhere; }
+
+.faq { max-width: 820px; margin-top: 36px; border-bottom: 1px solid var(--line); }
+.faq details { border-top: 1px solid var(--line); }
+.faq summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 18px 0; cursor: pointer; list-style: none; font: 650 1.15rem/1.35 Schibsted, sans-serif; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: ""; flex: none; width: 10px; height: 10px; margin-inline-end: 6px; border: solid var(--quiet); border-width: 0 2.5px 2.5px 0; rotate: 45deg; translate: 0 -3px; transition: rotate 0.25s, translate 0.25s; }
+.faq details[open] summary::after { rotate: 225deg; translate: 0 3px; }
+.faq summary:hover { color: var(--sky); }
+.faq p { color: var(--quiet); max-width: 64ch; padding-bottom: 22px; }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) {
+    .faq { interpolate-size: allow-keywords; }
+    .faq details::details-content { height: 0; overflow: clip; transition: height 0.28s ease-out, content-visibility 0.28s allow-discrete; }
+    .faq details[open]::details-content { height: auto; }
+  }
+}
+
+/* The same drawing as an update: a line that goes on, and what is not there yet. */
+.releases { list-style: none; margin: 40px 0 0; padding: 0; max-width: 62ch; }
+.releases li { position: relative; padding: 0 0 34px 38px; }
+.releases li::before { content: ""; position: absolute; left: 7px; top: 14px; bottom: -14px; border-inline-start: 3px solid var(--sky); }
+.releases li:last-child::before { display: none; }
+.releases li::after { content: ""; position: absolute; left: 0; top: 5px; width: 17px; height: 17px; border-radius: 50%; background: var(--sky); }
+.releases .coming::before { border-color: var(--fox); border-inline-start-style: dashed; }
+.releases .coming::after { box-sizing: border-box; background: var(--ground); border: 3px solid var(--fox); }
+.releases h3 span { font: 400 0.95rem Noto, sans-serif; color: var(--quiet); margin-inline-start: 8px; }
+.releases p { color: var(--quiet); margin-top: 4px; }
+
 footer { border-top: 1px solid var(--line); padding: 32px var(--edge) 48px; background: var(--ground); color: var(--quiet); font-size: 0.95rem; }
 footer p { max-width: var(--page); margin: auto; }
 
@@ -163,7 +205,7 @@ footer p { max-width: var(--page); margin: auto; }
   .modem .link::before, .modem .link::after { width: calc(50% - 4px); }
   .modem .apart .link::before, .modem .apart .link::after { width: 8px; }
   .top { flex-wrap: wrap; gap: 8px 24px; }
-  .top nav { width: 100%; justify-content: space-between; gap: 10px; font-size: 1rem; }
+  .top nav { width: 100%; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; font-size: 0.95rem; }
   .demo-side .button { width: 100%; text-align: center; }
   /* The drawing is small here, its words are not. */
   .names text { font-size: 45px; }

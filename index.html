@@ -27,6 +27,7 @@
     <a href="#gorunum">Görünüm</a>
     <a href="#gizlilik">Gizlilik</a>
     <a href="#kurulum">Kurulum</a>
+    <a href="#sorular">Sorular</a>
   </nav>
 </header>
 
@@ -151,10 +152,20 @@
 <section id="kurulum" data-at="0.8">
   <h2>Kurulum</h2>
   <ol class="steps">
-    <li><strong>ISO'yu indirin</strong> ve sağlama toplamını sürüm sayfasındakiyle karşılaştırın.<code>sha256sum -c FoxAI-OS-*.sha256</code></li>
+    <li><strong>ISO'yu indirin</strong> ve indirdiğiniz dosyayı aşağıda denetleyin.</li>
     <li><strong>USB belleğe yazın.</strong> Fedora Media Writer bunu yapar. Bellekteki her şey silinir.</li>
     <li><strong>Bilgisayarı USB'den açın.</strong> Kurucu dili, diski ve kullanıcıyı sorar. Siz seçmeden hiçbir diske dokunulmaz.</li>
   </ol>
+  <div class="check" id="check">
+    <h3>İndirdiğiniz dosya sağlam mı?</h3>
+    <p>ISO'yu buraya bırakın ya da seçin. Dosya bilgisayarınızdan çıkmaz, hesap bu sayfada yapılır.</p>
+    <p class="actions">
+      <label class="button second">Dosya seç<input type="file" accept=".iso"></label>
+    </p>
+    <progress max="1" value="0" aria-label="Denetlenen bölüm" hidden></progress>
+    <p class="verdict" aria-live="polite"></p>
+    <p class="note">Terminalde aynısını <code>sha256sum -c FoxAI-OS-45-netinst-x86_64.iso.sha256</code> yapar. Bu denetim yarım ya da bozuk inen dosyayı yakalar.</p>
+  </div>
   <h3>Gerekenler</h3>
   <p class="measure">UEFI ile açılan 64 bit (x86_64) bir bilgisayar, 4 GB bellek, 40 GB disk ve kurulum boyunca internet. Paketler kurulurken Fedora'dan güncel halleriyle iner.</p>
   <h3>Bilmeniz gerekenler</h3>
@@ -163,6 +174,71 @@
     <a class="button" href="https://github.com/Can-5/foxai-os/releases/latest">FoxAI OS 0.3.0'ı indir</a>
     <a class="plain" href="https://github.com/Can-5/foxai-os/issues">Sorun bildir</a>
   </p>
+</section>
+<section id="sorular" data-at="0.96">
+  <h2>Sık sorulan sorular</h2>
+  <div class="faq">
+    <details name="soru">
+      <summary>Güncelleme bozulursa dosyalarım gider mi?</summary>
+      <p>Hayır. Eski sisteme dönmek ev klasörünüze dokunmaz. Yanlışlıkla sildiğiniz dosyayı da FoxAI Backup'ın saatlik geçmişinden geri alabilirsiniz. Bu geçmiş aynı disktedir; disk bozulursa yalnızca USB diske aldığınız yedek kurtarır.</p>
+    </details>
+    <details name="soru">
+      <summary>Bilgisayar kendiliğinden yeniden başlar mı?</summary>
+      <p>Siz istemeden güncelleme için yeniden başlamaz. Yeni sistem siz bilgisayarı kapatıp açınca denenir. Denenen sistem sağlıklı çıkmazsa bilgisayar eskisine dönmek için bir kez kendisi yeniden başlar.</p>
+    </details>
+    <details name="soru">
+      <summary>Kurmadan deneyebilir miyim?</summary>
+      <p>ISO bir kurucudur, canlı masaüstü açmaz. Denemek için sanal makineye kurun: UEFI açık olsun, 4 GB bellek ve 40 GB disk verin.</p>
+    </details>
+    <details name="soru">
+      <summary>Windows'un yanına kurulur mu?</summary>
+      <p>Bunu denemedik, o yüzden söz vermiyoruz. Windows kullanmayı sürdürecekseniz FoxAI OS'u ayrı bir diske kurun ve önce yedek alın.</p>
+    </details>
+    <details name="soru">
+      <summary>NVIDIA ekran kartım çalışır mı?</summary>
+      <p>FoxAI Driver, NVIDIA'nın sürücüsünü geri alınabilen bir güncelleme olarak kurar. Sürücü yeni çekirdek için derlenemezse o güncelleme hazırlanmaz. Derleme ve geri dönüş sanal makinede sınandı; gerçek kartta görüntü henüz denenmedi.</p>
+    </details>
+    <details name="soru">
+      <summary>Secure Boot'u kapatmam gerekir mi?</summary>
+      <p>Hayır. Çekirdek ve açılış yükleyicisi Fedora'nın imzasını taşır. NVIDIA sürücüsü için FoxAI Driver bilgisayarınıza özel bir anahtar üretir ve tanıtma adımlarını gösterir.</p>
+    </details>
+    <details name="soru">
+      <summary>Hangi çekirdeği kullanıyorsunuz?</summary>
+      <p>Fedora'nın derlediği çekirdeği. Varsayılan Stable kanalı Fedora'nın yayımladığı en yeni kararlı sürümü verir. Bu, kernel.org'da çıkan sürümden birkaç gün ya da birkaç hafta sonra gelebilir.</p>
+    </details>
+    <details name="soru">
+      <summary>Bilgisayarımı yorar mı?</summary>
+      <p>Sanal makinede giriş ekranında yaklaşık 800 MB, boş masaüstünde yaklaşık 900 MB bellek kullandı. Güncelleme servisi yalnızca çağrılınca çalışır ve işi bitince kapanır.</p>
+    </details>
+    <details name="soru">
+      <summary>Adındaki AI ne demek, yapay zekâ beni izliyor mu?</summary>
+      <p>Hayır. Sistem yapay zekâya bir şey göndermez. İçinde gelen programlardan yalnızca Buyur böyle bir hizmet kullanır: siz başlatırsanız ve Claude hesabınız varsa çalışır, öndeki pencerenin yazısını Anthropic'e gönderir. İstemiyorsanız tek başına kaldırılır.</p>
+    </details>
+    <details name="soru">
+      <summary>Kurulu Fedora'mı FoxAI OS yapabilir miyim?</summary>
+      <p>Yeniden kurmanızı öneririz. Geri dönebilen güncelleme özel bir disk düzeni ister ve Fedora'nın kendi kurulumu bu düzeni yapmaz.</p>
+    </details>
+    <details name="soru">
+      <summary>Fedora 46 çıkınca ne olacak?</summary>
+      <p>FoxAI OS 46'ya geçiş henüz hazır değil. Fedora 45 desteklendiği sürece güvenlik güncellemeleri gelir.</p>
+    </details>
+    <details name="soru">
+      <summary>Ücretli mi?</summary>
+      <p>Hayır. Kaynak kodu MIT lisansıyla açıktır, hesap açmanız da gerekmez.</p>
+    </details>
+  </div>
+  <p class="measure">Yanıtını bulamadınız mı? <a href="https://github.com/Can-5/foxai-os/issues">GitHub'da sorun</a>.</p>
+</section>
+
+<section id="surumler" data-at="0.86">
+  <h2>Sürümler</h2>
+  <ol class="releases">
+    <li class="coming"><h3>0.5.0 <span>yapılıyor</span></h3><p>Her güncellemede nelerin değiştiğini gösteren liste, başlatıcıdan kapatma ve kilitleme, simge arama ve kişisel bilgi içermeyen sorun raporu.</p></li>
+    <li class="coming"><h3>0.4.0 <span>deneniyor</span></h3><p>FoxAI Style, Privacy, Time ve karşılama penceresi. Yeni kurulum, açılış ve giriş ekranı. kernel.org bilgisi ve yalnızca güvenlik için güncelleme seçeneği.</p></li>
+    <li><h3><a href="https://github.com/Can-5/foxai-os/releases/tag/v45-0.3.0">0.3.0</a> <span>1 Ocak 2027</span></h3><p>FoxAI Backup ve FoxAI Storage. Kendi programlarımız kurulumla gelir. Başlatıcı hesap yapar ve birim çevirir.</p></li>
+    <li><h3><a href="https://github.com/Can-5/foxai-os/releases/tag/v45-0.2.1">0.2.1</a> <span>1 Ocak 2027</span></h3><p>Daha az bellek: boş masaüstünde yaklaşık 900 MB.</p></li>
+    <li><h3><a href="https://github.com/Can-5/foxai-os/releases/tag/v45-0.2.0">0.2.0</a> <span>31 Aralık 2026</span></h3><p>Geri dönebilen güncellemeler, kurtarma menüsü, FoxAI Hello, Driver, Security, Shell ve Store.</p></li>
+  </ol>
 </section>
 </main>
 
