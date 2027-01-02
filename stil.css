@@ -124,6 +124,8 @@ section { padding-block: clamp(64px, 11vw, 150px); }
 }
 
 .program-list { list-style: none; padding: 0; margin: 44px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 48px; max-width: 900px; }
+.part { margin: 44px 0 0; }
+.part + .program-list { margin-top: 22px; }
 .program-list li { display: flex; gap: 18px; align-items: flex-start; }
 .program-list img { flex: none; }
 .program-list p { color: var(--quiet); margin-top: 2px; line-height: 1.5; }
