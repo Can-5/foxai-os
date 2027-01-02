@@ -213,6 +213,7 @@ foxai-update dosyalar [al | ac | kapat | sil <kayıt>]   # history of /home
 foxai-update yer-ac [paketler | gunluk | cokme]         # what the system can do without
 foxai-update fark [kurulum]             # packages that an update changes
 foxai-update parca [ekle|cikar <set>]   # sets of programs
+foxai-update acilis                     # how long the last start took, and why
 foxai-update rapor                      # a report for whoever helps, without names and addresses
 foxai-shell ac                    # opens the launcher; the Meta key does the same
 ```
@@ -234,13 +235,18 @@ packaging/foxai-update/build.sh   # update and all windows
 packaging/foxai-apps/build.sh     # our own programs, from their releases
 packaging/foxai-store/build.sh    # foxai-store, from FoxCenter beside this folder
 packaging/build-noarch.sh         # foxai-release, foxai-branding
-iso/build.sh                      # network installer, no root needed
 packaging/repo/make.sh FOLDER     # signed package source; needs the secret key
+iso/system.sh SYSTEM.img          # the finished system, installed once in a VM
+iso/build.sh SYSTEM.img           # the installer that fetches it, no root needed
 ```
 
 The installer is Fedora's own network installer, checked against Fedora's
-signature, with FoxAI's packages and disk layout added. It needs a network
-connection. `/var` has to be a Btrfs subvolume of its own and `/home` has to be
+signature, with FoxAI's packages and disk layout added. It does not install 1800
+packages one by one: it fetches one image of the finished system from the
+release, in two parts at the same time, and unpacks it. The image is made with
+every package signature checked, and its checksum is part of the installer.
+Another entry of the start menu, under Troubleshooting, still installs package by
+package. Both need a network connection. `/var` has to be a Btrfs subvolume of its own and `/home` has to be
 separate from the root; on a disk without that, `foxai-update` explains why it cannot work and changes nothing.
 
 ## Tests
@@ -251,8 +257,9 @@ tests/vm/all.sh                   # updates, failures, rights, recovery, Secure 
 tests/vm/nvidia.sh                # driver build for a new kernel
 tests/vm/privacy.sh               # DNS, names, Wi-Fi address, rights
 node tests/site.mjs                 # the site: sums, releases, files
+tests/iso/image.py                # the download against a server that behaves badly
 tests/iso/packages.sh             # can the installer's package list be installed
-tests/iso/install.sh install      # unattended installation in a VM
+FOXAI_IMAGE=SYSTEM.img tests/iso/install.sh install   # unattended installation in a VM
 tests/iso/install.sh check
 tests/iso/upgrade.sh DISK FIRMWARE  # an old installation, from the published source
 ```

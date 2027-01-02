@@ -1,0 +1,72 @@
+Connects foxai_image.py with Anaconda 45.30. These lines change files of Anaconda
+and are under its licence, GPL-2.0-or-later.
+--- a/payload/live_image/installation.py
++++ b/payload/live_image/installation.py
+@@ -38,6 +38,7 @@
+ from pyanaconda.modules.payloads.payload.live_image.installation_progress import (
+     InstallationProgress,
+ )
++from pyanaconda.modules.payloads.payload.live_image import foxai_image
+ from pyanaconda.modules.payloads.payload.live_image.utils import get_proxies_from_option
+ 
+ log = get_module_logger(__name__)
+@@ -79,18 +80,20 @@
+             log.info("Nothing to download.")
+             return self._url.removeprefix("file://")
+ 
+-        with requests_session() as session:
+-            try:
+-                # Send a GET request to the image URL.
+-                response = self._send_request(session)
+-
+-                # Download the image to a file.
+-                self._download_image(response)
+-
+-            except requests.exceptions.RequestException as e:
+-                raise PayloadInstallationError(
+-                    "Error while downloading the image: {}".format(e)
+-                ) from e
++        def report(done, total, speed):
++            self.report_progress(_("Downloading {} ({}%)").format(
++                "FoxAI OS, " + foxai_image.words(done, total, speed), int(100 * done / total)
++            ))
++
++        try:
++            foxai_image.Fetch(
++                requests_session, self._url, self._download_path, report,
++                proxies=get_proxies_from_option(self._proxy), verify=self._ssl_verify,
++            ).run()
++        except (requests.exceptions.RequestException, OSError) as e:
++            raise PayloadInstallationError(
++                "Error while downloading the image: {}".format(e)
++            ) from e
+ 
+         return self._download_path
+ 
+--- a/source/live_image/initialization.py
++++ b/source/live_image/initialization.py
+@@ -26,6 +26,7 @@
+ from pyanaconda.modules.common.errors.payload import SourceSetupError
+ from pyanaconda.modules.common.structures.live_image import LiveImageConfigurationData
+ from pyanaconda.modules.common.task import Task
++from pyanaconda.modules.payloads.payload.live_image import foxai_image
+ from pyanaconda.modules.payloads.payload.live_image.utils import (
+     get_local_image_path_from_url,
+     get_proxies_from_option,
+@@ -108,11 +109,11 @@
+         """
+         with requests_session() as session:
+             try:
+-                # Send a HEAD request to the image URL.
+-                response = self._send_request(session)
+-
+-                # Calculate the required space for the image.
+-                size = self._get_required_space(response)
++                # The image, and the system in it, which Btrfs compresses too.
++                size = 3 * sum(foxai_image.sizes(
++                    session, self._url,
++                    proxies=get_proxies_from_option(self._proxy), verify=self._ssl_verify,
++                ))
+ 
+             except RequestException as e:
+                 msg = "Error while handling a request: {}".format(e)

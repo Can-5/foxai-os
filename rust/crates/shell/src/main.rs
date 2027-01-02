@@ -4,6 +4,7 @@
 
 mod answers;
 mod bus;
+mod countdown;
 mod island;
 mod launch;
 mod mode;
@@ -18,7 +19,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result};
 use foxai_update_core::usage;
@@ -104,6 +105,7 @@ pub struct Shell {
     island_panel: Option<Panel>,
     /// Music and battery are followed from the first island on.
     island_followed: bool,
+    count: Option<countdown::Countdown>,
     keeper: std::sync::mpsc::Sender<(Mode, bool)>,
     clock: time::Clock,
     notifier: Option<ExtIdleNotifierV1>,
@@ -237,6 +239,7 @@ fn run() -> Result<()> {
         island: Island::default(),
         island_panel: None,
         island_followed: false,
+        count: None,
         keeper: mode::keeper(),
         clock: time::Clock::default(),
         notifier: time::bind(&globals, &qh),
@@ -579,6 +582,42 @@ impl Shell {
         }
     }
 
+    fn start_count(&mut self, time: Duration, about: String) {
+        if !self.set.island {
+            let text = format!("{} sonra haber verilecek", countdown::spoken(time));
+            std::thread::spawn(move || {
+                if let Err(e) = mode::say("chronometer", &text) {
+                    eprintln!("Sayaç gösterilemedi: {e}");
+                }
+            });
+        }
+        let count = countdown::Countdown::new(time, about);
+        self.count = Some(count.clone());
+        // Ends by itself when another countdown took its place.
+        let timer = Timer::immediate();
+        let done = self.loop_handle.insert_source(timer, move |_, (), shell| {
+            if shell.count.as_ref() != Some(&count) {
+                return TimeoutAction::Drop;
+            }
+            let left = count.left(SystemTime::now());
+            if left.is_zero() {
+                shell.count = None;
+                shell.island_change(|i| i.count = None);
+                countdown::ring(&count.about);
+                return TimeoutAction::Drop;
+            }
+            let shown = shell.island_panel.is_some();
+            shell.island_change(|i| i.count = Some((countdown::clock(left), count.about.clone())));
+            // Each second where somebody sees it, and seldom elsewhere. A
+            // computer that slept finds out within half a minute.
+            let second = Duration::from_millis(u64::from(left.subsec_millis()) + 1);
+            TimeoutAction::ToDuration(if shown { second } else { left.min(Duration::from_secs(30)) })
+        });
+        if let Err(e) = done {
+            eprintln!("Sayaç başlatılamadı: {e}");
+        }
+    }
+
     fn set_mode(&mut self, mode: Mode) {
         self.set.mode = mode;
         self.save_settings();
@@ -805,6 +844,15 @@ impl Shell {
                     self.launcher_panel = None;
                     self.set_mode(mode);
                 }
+                Some(answers::Act::Count(time, about)) => {
+                    self.launcher_panel = None;
+                    self.start_count(time, about);
+                }
+                Some(answers::Act::StopCount) => {
+                    self.launcher_panel = None;
+                    self.count = None;
+                    self.island_change(|i| i.count = None);
+                }
                 None => {}
             },
             view::Hit::Leave(how) => {
@@ -817,7 +865,8 @@ impl Shell {
     /// The text of the search changed.
     fn search(&mut self) {
         let Some(size) = self.launcher_panel.as_ref().map(|p| p.size) else { return };
-        self.grid.filter(&self.apps, answers::at_once(&self.grid.text, &self.settings), size);
+        let left = self.count.as_ref().map(|c| c.left(SystemTime::now()));
+        self.grid.filter(&self.apps, answers::at_once(&self.grid.text, &self.settings, left), size);
         let mine = self.search.fetch_add(1, Ordering::Relaxed) + 1;
         let (current, text, tell) = (self.search.clone(), self.grid.text.clone(), self.tell.clone());
         let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else { return };

@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           foxai-update
-Version:        0.5.0
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        Atomic system updates with automatic return for FoxAI OS
 License:        MIT
@@ -151,6 +151,7 @@ install -Dm0644 -t %{buildroot}%{_datadir}/dbus-1/system.d dbus/*.conf
 install -Dm0644 -t %{buildroot}%{_datadir}/polkit-1/actions dbus/*.policy
 install -Dm0644 -t %{buildroot}%{_unitdir} systemd/*.service
 install -Dm0644 repos/foxai-kernel.repo %{buildroot}%{_sysconfdir}/yum.repos.d/foxai-kernel.repo
+install -Dm0644 repos/foxai-dnf.conf %{buildroot}%{_datadir}/dnf5/libdnf.conf.d/40-foxai.conf
 install -d %{buildroot}%{_sysconfdir}/foxai-update/checks.d
 # Removing a set of programs may never take the desktop along.
 install -d %{buildroot}%{_sysconfdir}/dnf/protected.d
@@ -188,6 +189,7 @@ fi
 %{_presetdir}/80-foxai-update.preset
 %config(noreplace) %{_sysconfdir}/yum.repos.d/foxai-kernel.repo
 %config(noreplace) %{_sysconfdir}/dnf/protected.d/foxai.conf
+%{_datadir}/dnf5/libdnf.conf.d/40-foxai.conf
 %dir %{_sysconfdir}/foxai-update
 %dir %{_sysconfdir}/foxai-update/checks.d
 
@@ -276,6 +278,11 @@ fi
 %{_datadir}/plasma/shells/org.kde.plasma.desktop/contents/updates/foxai-shell-layout.js
 
 %changelog
+* Sat Jan 02 2027 FoxAI OS Team <team@foxai.os> - 0.5.1-1
+- Packages come from the mirror that answers first, ten at a time
+- FoxAI Hello: how long the last start took and what it waited for
+- Launcher: a countdown, also shown in the island
+- The clock of the panel keeps its date beside the time
 * Fri Jan 01 2027 FoxAI OS Team <team@foxai.os> - 0.5.0-1
 - FoxAI Hello: which packages an update changes; a report about problems
 - Modes for games, programming and laptops; an island with time, music and battery

@@ -32,6 +32,7 @@ pub mod report;
 pub mod secureboot;
 pub mod security;
 pub mod signing;
+pub mod startup;
 pub mod state;
 pub mod system;
 pub mod tidy;

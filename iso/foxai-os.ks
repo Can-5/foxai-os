@@ -94,6 +94,28 @@ power-profiles-daemon
 -buildah
 -qemu-user-static*
 -python3-botocore
+# Writing Chinese, Japanese and Korean needs dictionaries of 400 MB. Who writes
+# them installs the one for the language; reading them works as before.
+-ibus-libpinyin
+-ibus-anthy*
+-ibus-chewing
+-ibus-hangul
+-ibus-m17n
+-ibus-table*
+-ibus-typing-booster
+# The image has to start every computer and open every kind of disk, so it has
+# the tools the installer would otherwise pick.
+grub2-efi-x64
+grub2-pc
+grub2-tools-extra
+shim-x64
+efibootmgr
+btrfs-progs
+cryptsetup
+dosfstools
+e2fsprogs
+lvm2
+xfsprogs
 %end
 
 %post

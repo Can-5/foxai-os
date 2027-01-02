@@ -90,7 +90,10 @@ fn show(mode: Mode) -> zbus::Result<()> {
         Mode::Code => "utilities-terminal",
         Mode::Laptop => "battery-good",
     };
-    let text = if mode == Mode::Normal { "Normal mod" } else { mode.label() };
+    say(icon, if mode == Mode::Normal { "Normal mod" } else { mode.label() })
+}
+
+pub fn say(icon: &str, text: &str) -> zbus::Result<()> {
     Connection::session()?
         .call_method(Some("org.kde.plasmashell"), "/org/kde/osdService", Some("org.kde.osdService"), "showText", &(icon, text))
         .map(drop)

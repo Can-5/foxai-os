@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Makes the FoxAI OS installer from Fedora's own network installer, which is
 # checked first. Needs no root and changes nothing on this computer.
-#   build.sh [EXTRA_KICKSTART]   the extra part is for unattended tests only
+#   build.sh SYSTEM.img [EXTRA_KICKSTART]
+# SYSTEM.img comes from system.sh. The installer fetches it from the release of
+# this version, or from FOXAI_IMAGE_URL. The extra part is for unattended tests.
+# FOXAI_KS=foxai-os.ks tests the second way, package by package.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${XDG_CACHE_HOME:-$HOME/.cache}/foxai-os-iso"
@@ -9,6 +12,9 @@ MIRROR=https://download.fedoraproject.org/pub/fedora/linux/releases/45/Everythin
 BASE=Fedora-Everything-netinst-x86_64-45-1.4.iso
 SUMS=Fedora-Everything-45-1.4-x86_64-CHECKSUM
 KEY=/usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary
+IMAGE="$(realpath "${1:?Sistem görüntüsü gerekli}")"; shift
+VERSION="$(sed -n 's/^Version: *//p' "$ROOT/packaging/foxai-update/foxai-update.spec")"
+URL="${FOXAI_IMAGE_URL:-https://github.com/Can-5/foxai-os/releases/download/v45-$VERSION/FoxAI-OS-45-$VERSION-system.img.part1of2}"
 OUT="$WORK/FoxAI-OS-45-netinst-x86_64${1:+-test}.iso"
 
 mkdir -p "$WORK"; cd "$WORK"
@@ -33,7 +39,19 @@ if ! command -v createrepo_c > /dev/null; then
     export LD_LIBRARY_PATH="$WORK/tools/usr/lib64"; CREATEREPO=tools/usr/bin/createrepo_c
 fi
 "$CREATEREPO" --quiet foxai; unset LD_LIBRARY_PATH
-(cd "$ROOT/iso/installer" && find . | cpio -o --quiet -H newc --owner=0:0) | gzip -9 > product.img
+# Our download in place of Anaconda's. The patch fails when Anaconda changes.
+rm -rf stage product; mkdir stage; cp -R "$ROOT/iso/installer" product
+xorriso -osirrox on -indev "$BASE" -extract /images/install.img stage/install.img 2> /dev/null
+CODE=usr/lib64/python3.15/site-packages/pyanaconda/modules/payloads
+unsquashfs -q -n -no-xattrs -d stage/root stage/install.img "$CODE/payload/live_image/installation.py" "$CODE/source/live_image/initialization.py" > /dev/null
+patch -s -p1 -d "stage/root/$CODE" < "$ROOT/iso/installer-code/anaconda.patch"
+cp "$ROOT/iso/installer-code/foxai_image.py" "stage/root/$CODE/payload/live_image/"
+chmod -R u+rwX stage/root; cp -R stage/root/. product/; rm -rf stage
+# The second way fetches its packages from the quickest mirror as well.
+install -Dm0644 "$ROOT/rust/repos/foxai-dnf.conf" product/usr/share/dnf5/libdnf.conf.d/40-foxai.conf
+(cd product && find . | cpio -o --quiet -H newc --owner=0:0) | gzip -9 > product.img
+SUM="$(sha256sum "$IMAGE" | cut -d' ' -f1)"
+sed "s|@URL@|$URL|; s|@SUM@|$SUM|" "$ROOT/iso/foxai-image.ks" | cat - ${1:+"$1"} > foxai-image.ks
 cat "$ROOT/iso/foxai-os.ks" ${1:+"$1"} > foxai-os.ks
 if [ -n "${1:-}" ] && [ -n "${FOXAI_TEST_MIRROR:-}" ]; then
     # Tests only: one quick mirror in place of Fedora's list.
@@ -41,18 +59,24 @@ if [ -n "${1:-}" ] && [ -n "${FOXAI_TEST_MIRROR:-}" ]; then
 fi
 
 rm -f "$OUT" step.iso
-mkksiso --skip-mkefiboot --no-md5sum -V FoxAI-OS-45 --ks foxai-os.ks -a foxai \
+mkksiso --skip-mkefiboot --no-md5sum -V FoxAI-OS-45 --ks foxai-os.ks -a foxai -a foxai-image.ks \
     -R 'Fedora 45' 'FoxAI OS 45' -R 'set timeout=60' 'set timeout=10' "$BASE" step.iso
 
+# The menu: first the image, then the same system package by package.
+menu() {
+    rm -f "$2"; xorriso -osirrox on -indev step.iso -extract "$1" "$2" 2> /dev/null; chmod u+w "$2"
+    grep -q 'inst.ks=.*foxai-os.ks' "$2" && ! grep -q 'Fedora-E-dvd' "$2"
+    python3 -I "$ROOT/iso/menu.py" "$2" "${FOXAI_KS:-foxai-image.ks}"
+}
+menu /boot/grub2/grub.cfg grub-bios.cfg; menu /EFI/BOOT/grub.cfg grub.cfg
 # UEFI starts from a small partition of its own with a copy of the menu.
 # mkksiso needs root to renew it, mtools does not.
 read -r first count < <(xorriso -indev "$BASE" -report_system_area plain 2>/dev/null |
     awk '/^GPT start and size :   2/ {print $7, $8}')
 dd if="$BASE" of=efi.img bs=512 skip="$first" count="$count" status=none
-rm -f grub.cfg; xorriso -osirrox on -indev step.iso -extract /EFI/BOOT/grub.cfg grub.cfg 2>/dev/null
-grep -q 'inst.ks=.*foxai-os.ks' grub.cfg && ! grep -q 'Fedora-E-dvd' grub.cfg
-chmod u+w grub.cfg; mcopy -o -i efi.img grub.cfg ::/EFI/BOOT/grub.cfg
-xorriso -indev step.iso -outdev "$OUT" -map product.img /images/product.img -boot_image any replay \
+mcopy -o -i efi.img grub.cfg ::/EFI/BOOT/grub.cfg
+xorriso -indev step.iso -outdev "$OUT" -map product.img /images/product.img \
+    -map grub-bios.cfg /boot/grub2/grub.cfg -map grub.cfg /EFI/BOOT/grub.cfg -boot_image any replay \
     -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B efi.img 2>&1 | LC_ALL=C grep -iE 'failure|sorry' || true
 [ -s "$OUT" ]; rm -f step.iso
 implantisomd5 "$OUT" > /dev/null

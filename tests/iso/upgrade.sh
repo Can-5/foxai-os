@@ -23,11 +23,16 @@ cp --reflink=auto "$DISK" "$FOXAI_VM_DIR/disk.qcow2"; cp "$FIRMWARE" "$FOXAI_VM_
 NEW="${NEW:-foxai-backup foxai-storage foxai-style foxai-privacy foxai-time foxai-welcome}"
 if [ -n "${3:-}" ]; then
     old=""; for p in update hello driver security shell; do old="$old foxai-$p-$3"; done
-    # Programs that came later; those still missing at that time are no error.
-    in_vm "dnf5 -y remove foxai-apps $NEW; dnf5 -y --refresh install --allow-downgrade $old" 2>&1 | tail -2
+    # Before 0.4.0 the newer programs did not exist. Later ones have them, and
+    # what a person removed does not come back with an update.
+    case "$3" in
+    0.[1-3].*) in_vm "dnf5 -y remove foxai-apps $NEW" 2>&1 | tail -1; THERE=0 ;;
+    *) for p in $NEW; do old="$old $p-$3"; done; THERE="$(wc -w <<< "$NEW")" ;;
+    esac
+    in_vm "dnf5 -y --refresh install --allow-downgrade $old" 2>&1 | tail -1
     is "eski sürüme inildi" "$3" "$(in_vm "rpm -q --qf '%{VERSION}' foxai-update")"
     [ "$FAILED" = 0 ] || exit 1
-    is "yeni programlar o gün yoktu" 0 "$(in_vm "rpm -qa $NEW | wc -l")"
+    is "programlar o günkü gibi" "$THERE" "$(in_vm "rpm -qa $NEW | wc -l")"
 fi
 BEFORE="$(version foxai-update)"
 echo "  önce: $(version foxai-update), $(version foxai-release), $(in_vm uname -r)"

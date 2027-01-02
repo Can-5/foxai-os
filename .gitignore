@@ -19,3 +19,4 @@ lorax.conf
 
 # Rust
 rust/target/
+__pycache__/

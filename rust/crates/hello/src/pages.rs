@@ -6,6 +6,7 @@ use foxai_update_core::channel::Channel;
 use foxai_update_core::check::Package;
 use foxai_update_core::policy::Mode;
 use foxai_update_core::report::Report;
+use foxai_update_core::startup::{Startup, seconds};
 use foxai_update_core::state::Status;
 
 use foxai_ui::bus::Ask;
@@ -220,6 +221,9 @@ pub fn resources(view: &mut View, ui: &mut Ui) {
     ui.label(format!("{} belleğin {} kadarı kullanılıyor", gib(u.total), gib(u.used)));
     let bar = egui::ProgressBar::new(u.used as f32 / u.total.max(1) as f32).fill(p.blue).desired_height(8.0);
     ui.add(bar);
+    if let Some(s) = &view.startup {
+        startup(ui, s);
+    }
     heading(ui, "Servisler ve uygulamalar");
     quiet(ui, "Dosya önbelleği sayılmaz. İşlemci oranı tek çekirdeğe göredir.");
     ui.add_space(4.0);
@@ -240,6 +244,31 @@ pub fn resources(view: &mut View, ui: &mut Ui) {
             ] {
                 number(ui, text);
             }
+            ui.end_row();
+        }
+    });
+}
+
+fn startup(ui: &mut Ui, s: &Result<Startup, String>) {
+    let p = palette(ui);
+    heading(ui, "Son açılış");
+    let s = match s {
+        Ok(s) => s,
+        Err(e) => return quiet(ui, e.clone()),
+    };
+    ui.label(format!("Bilgisayar {} içinde açıldı", seconds(s.total())));
+    let parts: Vec<String> = s.parts.iter().map(|(name, time)| format!("{name} {}", seconds(*time))).collect();
+    quiet(ui, parts.join(", "));
+    let slow: Vec<_> = s.worth_a_look().take(6).collect();
+    if slow.is_empty() {
+        return quiet(ui, "Bir saniyeden uzun süren servis yok.");
+    }
+    ui.add_space(4.0);
+    quiet(ui, "En yavaş servisler. Yan yana çalışırlar, süreleri toplanmaz.");
+    egui::Grid::new("startup").num_columns(2).min_row_height(22.0).spacing([28.0, 6.0]).show(ui, |ui| {
+        for one in slow {
+            ui.label(&one.name);
+            ui.label(RichText::new(seconds(one.seconds)).color(p.quiet));
             ui.end_row();
         }
     });

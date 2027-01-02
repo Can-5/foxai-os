@@ -44,7 +44,9 @@ fn clock(shown: bool) -> String {
         if (clocks.length === 0) {{
             const w = p.addWidget("org.kde.plasma.digitalclock");
             w.currentConfigGroup = ["Appearance"];
-            w.writeConfig("dateDisplayFormat", "BesideTime");
+            // BesideTime. A running Plasma takes the number only; the name
+            // would count from the next start on.
+            w.writeConfig("dateDisplayFormat", 1);
             w.reloadConfig();
             w.index = Math.min(spacers[0].index, spacers[1].index) + 1;
         }}

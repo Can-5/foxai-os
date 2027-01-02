@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use foxai_ui::bus::Ask;
 use foxai_ui::{RESTART, Session, Worker};
+use foxai_update_core::startup::Startup;
 
 use crate::usage::Usage;
 use crate::{pages, track};
@@ -37,6 +38,8 @@ pub struct View {
     pub question: Option<Question>,
     pub usage: Usage,
     pub search: String,
+    /// Read once: it does not change until the next start.
+    pub startup: Option<Result<Startup, String>>,
     /// The user asked for a report about problems.
     pub report: bool,
     measured: Option<Instant>,
@@ -95,6 +98,7 @@ impl eframe::App for App {
         }
         let view = &mut self.view;
         if self.page == Page::Resources {
+            view.startup.get_or_insert_with(|| Startup::read().map_err(|e| format!("{e:#}")));
             if view.measured.is_none_or(|t| t.elapsed() >= Duration::from_secs(2)) {
                 view.measured = Some(Instant::now());
                 view.usage.refresh();

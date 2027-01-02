@@ -10,11 +10,15 @@ use std::time::{Duration, Instant};
 use foxai_update_core::apps::{self, App};
 use foxai_update_core::dock::Mode;
 
+use crate::countdown::{clock, spoken, wanted};
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Act {
     Copy(String),
     Start(App),
     Mode(Mode),
+    Count(Duration, String),
+    StopCount,
 }
 
 /// One line above the applications.
@@ -27,10 +31,28 @@ pub struct Answer {
     pub act: Act,
 }
 
-/// Answers that need no search.
-pub fn at_once(text: &str, settings: &[App]) -> Vec<Answer> {
+/// Answers that need no search. `left`: what a countdown still has.
+pub fn at_once(text: &str, settings: &[App], left: Option<Duration>) -> Vec<Answer> {
     let mut all = vec![];
-    if let Some(result) = convert(text).or_else(|| sum(text)) {
+    let result = convert(text).or_else(|| sum(text));
+    // "2 saat dk" asks for minutes.
+    if let Some((time, about)) = wanted(text).filter(|_| result.is_none()) {
+        all.push(Answer {
+            text: format!("{} geri say{}", spoken(time), if about.is_empty() { String::new() } else { format!(": {about}") }),
+            hint: if left.is_some() { "Çalışan sayacın yerine" } else { "Enter başlatır" }.into(),
+            icon: "chronometer".into(),
+            act: Act::Count(time, about),
+        });
+    }
+    if let Some(left) = left.filter(|_| text.trim().chars().count() >= 3 && "sayaci durdur".starts_with(&apps::fold(text.trim()))) {
+        all.push(Answer {
+            text: format!("Sayacı durdur ({} kaldı)", clock(left)),
+            hint: "Hemen yapılır".into(),
+            icon: "chronometer-pause".into(),
+            act: Act::StopCount,
+        });
+    }
+    if let Some(result) = result {
         all.push(Answer {
             text: format!("= {result}"),
             hint: "Enter kopyalar".into(),
@@ -413,8 +435,18 @@ mod tests {
 
     #[test]
     fn a_copied_result_has_no_separators() {
-        let all = at_once("1000*1000,5", &[]);
+        let all = at_once("1000*1000,5", &[], None);
         assert_eq!((all[0].text.as_str(), &all[0].act), ("= 1.000.500", &Act::Copy("1000500".into())));
+    }
+
+    #[test]
+    fn a_countdown_is_offered_and_can_be_stopped() {
+        let acts = |t: &str, left| at_once(t, &[], left).into_iter().map(|a| a.act).collect::<Vec<_>>();
+        let minutes = |n: u64| Duration::from_secs(n * 60);
+        assert_eq!(acts("10 dk çay", None), [Act::Count(minutes(10), "çay".into())]);
+        assert_eq!(acts("2 saat dk", None), [Act::Copy("120 dk".into())]);
+        assert_eq!(acts("sayaç", Some(minutes(1))), [Act::StopCount]);
+        assert!(acts("sayaç", None).is_empty() && acts("sa", Some(minutes(1))).is_empty());
     }
 
     #[test]
@@ -443,7 +475,7 @@ mod tests {
         assert_eq!((find("derece").as_str(), find("sağ ok").as_str(), find("lira").as_str()), ("°", "→", "₺"));
         assert!(find("ok").is_empty() && find("firefox").is_empty());
         assert!(SIGNS.iter().all(|(_, w)| *w == apps::fold(w)));
-        assert_eq!(at_once("derece", &[])[0].act, Act::Copy("°".into()));
+        assert_eq!(at_once("derece", &[], None)[0].act, Act::Copy("°".into()));
     }
 
     #[test]

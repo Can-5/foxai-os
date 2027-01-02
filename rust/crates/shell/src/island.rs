@@ -49,6 +49,8 @@ pub struct Island {
     pub mode: Mode,
     /// The furthest of the programs that report one.
     pub progress: Option<f32>,
+    /// What a countdown still has, and what it is for.
+    pub count: Option<(String, String)>,
     open: bool,
     /// When it began to open or close, and from where.
     moved: Option<(Instant, f32)>,
@@ -91,6 +93,9 @@ impl Island {
         }
         if let Some(b) = self.battery() {
             w += fonts.width(&b, 10.5, false) + 12.0;
+        }
+        if let Some((left, _)) = &self.count {
+            w += fonts.width(left, 11.0, true) + 12.0;
         }
         if self.progress.is_some() {
             w += 52.0;
@@ -159,6 +164,10 @@ impl Island {
             c.text(fonts, &b, x, y, 10.5, false, if self.power.is_some_and(|p| p.charging) { colors.blue } else { QUIET });
             x += fonts.width(&b, 10.5, false) + 12.0;
         }
+        if let Some((left, _)) = &self.count {
+            c.text(fonts, left, x, y, 11.0, true, QUIET);
+            x += fonts.width(left, 11.0, true) + 12.0;
+        }
         if let Some(p) = self.progress {
             bar(c, Rect::new(x, y - 2.0, 40.0, 4.0), p, colors.blue);
         }
@@ -175,7 +184,11 @@ impl Island {
         if self.mode != Mode::Normal {
             side.push(self.mode.label().into());
         }
-        for (i, text) in side.iter().enumerate() {
+        if let Some((left, about)) = &self.count {
+            side.insert(0, if about.is_empty() { format!("Sayaç {left}") } else { format!("{} {left}", fonts.fit(about, 11.0, false, 130.0)) });
+        }
+        // A third line would lie on the bar below.
+        for (i, text) in side.iter().take(2).enumerate() {
             let x = right - fonts.width(text, 11.0, false);
             c.text(fonts, text, x, TOP + 30.0 + i as f32 * 22.0, 11.0, false, QUIET);
         }
@@ -248,7 +261,7 @@ mod tests {
     #[test]
     fn it_stays_within_its_surface() {
         let Ok(fonts) = Fonts::load() else { return };
-        let mut i = Island { clock: "23:59".into(), track: track(true), power: Some(Power { percent: 100, charging: true }), progress: Some(0.5), mode: Mode::Laptop, ..Island::default() };
+        let mut i = Island { clock: "23:59".into(), track: track(true), power: Some(Power { percent: 100, charging: true }), progress: Some(0.5), count: Some(("23:59:59".into(), "x".repeat(40))), mode: Mode::Laptop, ..Island::default() };
         for open in [false, true] {
             i.turn(open, true, Instant::now());
             let p = i.pill(&fonts, Instant::now());

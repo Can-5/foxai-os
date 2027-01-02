@@ -22,6 +22,7 @@ use foxai_update_core::privacy::Choice;
 use foxai_update_core::report::Report;
 use foxai_update_core::security::{self, Fix, Level};
 use foxai_update_core::signing;
+use foxai_update_core::startup::{Startup, seconds};
 use foxai_update_core::state::{State, Status, write_atomic};
 use foxai_update_core::system::{self, STATE};
 use foxai_update_core::tidy::{Junk, human};
@@ -53,6 +54,7 @@ FoxAI OS güncelleme aracı
   foxai-update kurtarma              Metin ekranında kurtarma menüsü
   foxai-update gecmis                Yapılanların listesi
   foxai-update fark [kurulum]        Bir güncellemenin değiştirdiği paketler
+  foxai-update acilis                Son açılışın süresi ve en yavaş servisler
   foxai-update rapor                 Yardım isterken paylaşılacak, kişisel bilgi içermeyen özet
 
 Hazırlanan güncelleme bilgisayar yeniden başlayınca bir kez denenir. Sağlıklı
@@ -90,6 +92,7 @@ fn real_main() -> Result<()> {
         ["gecmis" | "geçmiş"] => history()?,
         ["fark"] => difference(None)?,
         ["fark", id] => difference(Some(id))?,
+        ["acilis" | "açılış"] => startup()?,
         ["rapor"] => print!("{}", foxai_update_core::trouble::text()?),
         ["kanallar"] => channels()?,
         ["kanal", name] => {
@@ -305,6 +308,19 @@ fn notify() -> Result<()> {
     system::run("notify-send", &args)?;
     // Only after it was shown.
     write_atomic(&told, news.key.as_bytes())
+}
+
+fn startup() -> Result<()> {
+    let s = Startup::read()?;
+    println!("Son açılış: {}", seconds(s.total()));
+    for (name, time) in &s.parts {
+        println!("  {name:<18} {}", seconds(*time));
+    }
+    println!("En yavaş servisler (yan yana çalışırlar, toplanmaz):");
+    for slow in s.slow.iter().take(8) {
+        println!("  {:<10} {}", seconds(slow.seconds), slow.name);
+    }
+    Ok(())
 }
 
 fn moments() {
