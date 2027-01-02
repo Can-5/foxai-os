@@ -36,10 +36,10 @@
   <h1>Güncelleme bozarsa bilgisayar geri&nbsp;döner.</h1>
   <p class="lead">FoxAI OS, Fedora 45 ve KDE üzerine kurulu Türkçe bir Linux. Yeni sistemi çalışanın yanında hazırlar, bir kez dener ve ancak sağlıklı açılırsa tutar.</p>
   <p class="actions">
-    <a class="button" href="https://github.com/Can-5/foxai-os/releases/latest">FoxAI OS 0.5.0'ı indir</a>
+    <a class="button" href="https://github.com/Can-5/foxai-os/releases/latest">FoxAI OS 0.5.1'i indir</a>
     <a class="plain" href="https://github.com/Can-5/foxai-os">Kaynak koduna bak</a>
   </p>
-  <p class="news">Yeni: 0.5.0 çıktı. Eski bir sürüm kuruluysa FoxAI Hello onu normal bir güncelleme olarak getirir.</p>
+  <p class="news">Yeni: 0.5.1 çıktı, kurulumu çok daha hızlı. Eski bir sürüm kuruluysa FoxAI Hello onu normal bir güncelleme olarak getirir.</p>
 </section>
 
 <figure class="desktop" data-at="0.96">
@@ -150,7 +150,7 @@
   <h2>İçinde gelen programlar</h2>
   <p class="measure">Rust ile yazıldı, arayüzleri Türkçe. Hepsi ayrı pakettir, istemediğinizi kaldırırsınız.</p>
   <ul class="program-list">
-    <li><img src="img/hello.svg" alt="" width="52" height="52"><div><h3>FoxAI Hello</h3><p>Güncellemeler, eski sisteme dönüş ve bellek kullanımı</p></div></li>
+    <li><img src="img/hello.svg" alt="" width="52" height="52"><div><h3>FoxAI Hello</h3><p>Güncellemeler, eski sisteme dönüş, bellek ve açılış süresi</p></div></li>
     <li><img src="img/backup.svg" alt="" width="52" height="52"><div><h3>FoxAI Backup</h3><p>Ev klasörünün saatlik geçmişi, USB diske şifreli yedek</p></div></li>
     <li><img src="img/driver.svg" alt="" width="52" height="52"><div><h3>FoxAI Driver</h3><p>NVIDIA sürücüsünü geri alınabilen bir güncelleme olarak kurar</p></div></li>
     <li><img src="img/style.svg" alt="" width="52" height="52"><div><h3>FoxAI Style</h3><p>Tema, renk, duvar kâğıdı, dock ve pencereler</p></div></li>
@@ -159,7 +159,7 @@
     <li><img src="img/storage.svg" alt="" width="52" height="52"><div><h3>FoxAI Storage</h3><p>Diski ne dolduruyor, ne kayıpsız silinebilir</p></div></li>
     <li><img src="img/time.svg" alt="" width="52" height="52"><div><h3>FoxAI Time</h3><p>Hangi programda ne kadar kaldınız; siz açana kadar saymaz</p></div></li>
   </ul>
-  <p class="measure">Dock ve başlatıcı da bizden. Başlatıcı programları, dosyaları ve ayarları bulur, hesap yapar, birim çevirir.</p>
+  <p class="measure">Dock ve başlatıcı da bizden. Başlatıcı programları, dosyaları ve ayarları bulur, hesap yapar, birim çevirir. "10 dk çay" yazınca geri sayar, süre dolunca haber verir.</p>
 </section>
 
 <section id="kurulum" data-at="0.8">
@@ -180,11 +180,11 @@
     <p class="note">Terminalde aynısını <code>sha256sum -c FoxAI-OS-45-netinst-x86_64.iso.sha256</code> yapar. Bu denetim yarım ya da bozuk inen dosyayı yakalar.</p>
   </div>
   <h3>Gerekenler</h3>
-  <p class="measure">UEFI ile açılan 64 bit (x86_64) bir bilgisayar, 4 GB bellek, 40 GB disk ve kurulum boyunca internet. Paketler kurulurken Fedora'dan güncel halleriyle iner.</p>
+  <p class="measure">64 bit (x86_64) bir bilgisayar, 4 GB bellek, 40 GB disk ve kurulum boyunca internet. Kurucu, hazır sistemi tek dosya olarak indirip açar (2,2 GB). Bağlantı koparsa kaldığı yerden sürer.</p>
   <h3>Bilmeniz gerekenler</h3>
   <p class="measure">FoxAI OS genç bir projedir. Kurulum, güncelleme, geri dönüş ve Secure Boot sanal makinelerde sınandı; gerçek bilgisayarlarda geniş çapta denenmedi. Önemli dosyalarınızın yedeği olmadan kurmayın.</p>
   <p class="actions">
-    <a class="button" href="https://github.com/Can-5/foxai-os/releases/latest">FoxAI OS 0.5.0'ı indir</a>
+    <a class="button" href="https://github.com/Can-5/foxai-os/releases/latest">FoxAI OS 0.5.1'i indir</a>
     <a class="plain" href="https://github.com/Can-5/foxai-os/issues">Sorun bildir</a>
   </p>
 </section>
@@ -200,8 +200,12 @@
       <p>Siz istemeden güncelleme için yeniden başlamaz. Yeni sistem siz bilgisayarı kapatıp açınca denenir. Denenen sistem sağlıklı çıkmazsa bilgisayar eskisine dönmek için bir kez kendisi yeniden başlar.</p>
     </details>
     <details name="soru">
+      <summary>Kurulum ne kadar sürer?</summary>
+      <p>Hızlı bir internetle 4-5 dakika. Denememizde sanal makine, 2,2 GB'lık sistemi GitHub'dan indirip 4 dakika 12 saniyede kurdu. Yavaş bir hatta indirme süresi eklenir: saniyede 5 MB inerse yaklaşık 7 dakika. 0.5.0 ve öncesi 1800'den fazla paketi tek tek indirirdi, bu yüzden yarım saati bulabiliyordu.</p>
+    </details>
+    <details name="soru">
       <summary>Kurmadan deneyebilir miyim?</summary>
-      <p>ISO bir kurucudur, canlı masaüstü açmaz. Denemek için sanal makineye kurun: UEFI açık olsun, 4 GB bellek ve 40 GB disk verin.</p>
+      <p>ISO bir kurucudur, canlı masaüstü açmaz. Denemek için sanal makineye kurun: 4 GB bellek ve 40 GB disk verin.</p>
     </details>
     <details name="soru">
       <summary>Windows'un yanına kurulur mu?</summary>
@@ -246,6 +250,7 @@
 <section id="surumler" data-at="0.86">
   <h2>Sürümler</h2>
   <ol class="releases">
+    <li><h3><a href="https://github.com/Can-5/foxai-os/releases/tag/v45-0.5.1">0.5.1</a> <span>2 Ocak 2027</span></h3><p>Kurulum hızlandı: 1800 paket yerine tek bir hazır sistem iner. Güncellemeler en hızlı yanıt veren sunucudan gelir. Başlatıcıda geri sayım, FoxAI Hello'da açılış süresi.</p></li>
     <li><h3><a href="https://github.com/Can-5/foxai-os/releases/tag/v45-0.5.0">0.5.0</a> <span>1 Ocak 2027</span></h3><p>Oyun, kodlama ve laptop modu. Üstte saat, müzik ve pili gösteren ada. Dock, ada ve panel ilk açılışta seçilir. Ofis ve kodlama programları istenince kurulur, kurulum üçte bir küçülür. Her güncellemede nelerin değiştiği listelenir.</p></li>
     <li><h3><a href="https://github.com/Can-5/foxai-os/releases/tag/v45-0.4.0">0.4.0</a> <span>1 Ocak 2027</span></h3><p>FoxAI Style, Privacy, Time ve karşılama penceresi. Yeni kurulum, açılış ve giriş ekranı. kernel.org bilgisi ve yalnızca güvenlik için güncelleme seçeneği.</p></li>
     <li><h3><a href="https://github.com/Can-5/foxai-os/releases/tag/v45-0.3.0">0.3.0</a> <span>1 Ocak 2027</span></h3><p>FoxAI Backup ve FoxAI Storage. Kendi programlarımız kurulumla gelir. Başlatıcı hesap yapar ve birim çevirir.</p></li>
