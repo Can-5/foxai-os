@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           foxai-update
-Version:        0.5.1
+Version:        0.6.0
 Release:        1%{?dist}
 Summary:        Atomic system updates with automatic return for FoxAI OS
 License:        MIT
@@ -75,7 +75,7 @@ Measures folders, and empties trash, caches, old systems and logs when asked.
 Summary:        Theme, colours, wallpaper, dock and windows in one place
 Requires:       %{name}%{?_isa} = %{version}-%{release}
 Requires:       google-noto-sans-fonts libglvnd-egl libxkbcommon hicolor-icon-theme
-Requires:       plasma-workspace kf6-kconfig foxai-branding >= 45-3
+Requires:       plasma-workspace kf6-kconfig foxai-branding >= 45-4
 Recommends:     foxai-shell
 
 %description -n foxai-style
@@ -107,7 +107,7 @@ on this computer, for 30 days.
 Summary:        First steps after the first sign-in
 Requires:       %{name}%{?_isa} = %{version}-%{release}
 Requires:       google-noto-sans-fonts libglvnd-egl libxkbcommon hicolor-icon-theme
-Requires:       plasma-workspace kf6-kconfig foxai-branding >= 45-3
+Requires:       plasma-workspace kf6-kconfig foxai-branding >= 45-4
 
 %description -n foxai-welcome
 Four short pages about look, privacy and where things are.
@@ -278,6 +278,10 @@ fi
 %{_datadir}/plasma/shells/org.kde.plasma.desktop/contents/updates/foxai-shell-layout.js
 
 %changelog
+* Sat Jan 02 2027 FoxAI OS Team <team@foxai.os> - 0.6.0-1
+- Start board on the desktop with our programs, a search and the tour
+- Dock, island and board begin as it was answered in the installer
+- FoxAI Style: switches for the island, the start board and the dock
 * Sat Jan 02 2027 FoxAI OS Team <team@foxai.os> - 0.5.1-1
 - Packages come from the mirror that answers first, ten at a time
 - FoxAI Hello: how long the last start took and what it waited for

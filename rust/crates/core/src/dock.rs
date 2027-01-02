@@ -21,6 +21,8 @@ pub struct Dock {
     pub shown: bool,
     /// The island at the top of the screen.
     pub island: bool,
+    /// The start board on the desktop, behind all windows.
+    pub home: bool,
     pub mode: Mode,
 }
 
@@ -60,8 +62,16 @@ pub const ICONS: [(u32, &str); 4] = [(32, "Küçük"), (40, "Orta"), (52, "Büy�
 
 impl Default for Dock {
     fn default() -> Dock {
-        Dock { icon: 40, hide: false, everywhere: true, count: false, shown: true, island: false, mode: Mode::Normal }
+        Dock { icon: 40, hide: false, everywhere: true, count: false, shown: true, island: false, home: false, mode: Mode::Normal }
     }
+}
+
+/// What was answered in the installer. It holds for everyone who has not chosen
+/// for themselves. Installations older than 0.6.0 have no such file.
+const SYSTEM: &str = "/etc/foxai/masaustu";
+
+pub fn asked_by_installer() -> bool {
+    std::path::Path::new(SYSTEM).exists()
 }
 
 /// Until Plasma's panel stands, or half a minute. A window that is placed
@@ -88,7 +98,8 @@ pub fn folder() -> PathBuf {
 
 impl Dock {
     pub fn load() -> Dock {
-        let mut d = Dock::parse(&fs::read_to_string(folder().join("ayar")).unwrap_or_default());
+        let system = Dock::parse(Dock::default(), &fs::read_to_string(SYSTEM).unwrap_or_default());
+        let mut d = Dock::parse(system, &fs::read_to_string(folder().join("ayar")).unwrap_or_default());
         // 0.3.0 kept this one in a file of its own.
         d.everywhere &= !folder().join("tek-ekran").exists();
         d
@@ -111,6 +122,7 @@ impl Dock {
             count: pick(self.count, old.count, now.count),
             shown: pick(self.shown, old.shown, now.shown),
             island: pick(self.island, old.island, now.island),
+            home: pick(self.home, old.home, now.home),
             mode: pick(self.mode, old.mode, now.mode),
         }
     }
@@ -123,14 +135,13 @@ impl Dock {
 
     fn text(&self) -> String {
         format!(
-            "simge={}\ngizlen={}\nbutun-ekranlar={}\nsure={}\ngorunsun={}\nada={}\nmod={}\n",
-            self.icon, self.hide, self.everywhere, self.count, self.shown, self.island, self.mode.name()
+            "simge={}\ngizlen={}\nbutun-ekranlar={}\nsure={}\ngorunsun={}\nada={}\npano={}\nmod={}\n",
+            self.icon, self.hide, self.everywhere, self.count, self.shown, self.island, self.home, self.mode.name()
         )
     }
 
     /// Lines it does not know change nothing.
-    fn parse(text: &str) -> Dock {
-        let mut d = Dock::default();
+    fn parse(mut d: Dock, text: &str) -> Dock {
         for (key, value) in text.lines().filter_map(|l| l.split_once('=')) {
             let yes = value.trim() == "true";
             match key.trim() {
@@ -140,6 +151,7 @@ impl Dock {
                 "sure" => d.count = yes,
                 "gorunsun" => d.shown = yes,
                 "ada" => d.island = yes,
+                "pano" => d.home = yes,
                 "mod" => d.mode = Mode::parse(value.trim()).unwrap_or_default(),
                 _ => {}
             }
@@ -163,13 +175,22 @@ mod tests {
 
     #[test]
     fn settings_round_trip() {
-        let d = Dock { icon: 52, hide: true, everywhere: false, count: true, shown: false, island: true, mode: Mode::Game };
-        assert_eq!(Dock::parse(&d.text()), d);
-        assert_eq!(Dock::parse(""), Dock::default());
-        assert_eq!(Dock::parse("simge=9999\ngizlen=yes\nx\n=\n").icon, 96);
-        assert_eq!(Dock::parse("simge=-1").icon, 40);
+        let d = Dock { icon: 52, hide: true, everywhere: false, count: true, shown: false, island: true, home: true, mode: Mode::Game };
+        let parse = |text: &str| Dock::parse(Dock::default(), text);
+        assert_eq!(parse(&d.text()), d);
+        assert_eq!(parse(""), Dock::default());
+        assert_eq!(parse("simge=9999\ngizlen=yes\nx\n=\n").icon, 96);
+        assert_eq!(parse("simge=-1").icon, 40);
         // A file of an older version has neither: the dock stays.
-        let old = Dock::parse("simge=40\nmod=yok\n");
-        assert!(old.shown && !old.island && old.mode == Mode::Normal);
+        let old = parse("simge=40\nmod=yok\n");
+        assert!(old.shown && !old.island && !old.home && old.mode == Mode::Normal);
+    }
+
+    #[test]
+    fn the_installer_answers_until_the_user_chooses() {
+        let system = Dock::parse(Dock::default(), "gorunsun=true\nada=true\npano=true\n");
+        assert!(system.island && system.home);
+        let user = Dock::parse(system, "ada=false\n");
+        assert!(!user.island && user.home);
     }
 }

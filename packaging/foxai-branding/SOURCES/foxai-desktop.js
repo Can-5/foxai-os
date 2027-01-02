@@ -3,7 +3,7 @@
 for (const desktop of desktops()) {
     desktop.wallpaperPlugin = "org.kde.image";
     desktop.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
-    desktop.writeConfig("Image", "file:///usr/share/wallpapers/FoxAI/");
+    desktop.writeConfig("Image", "file:///usr/share/wallpapers/FoxAI-Tan/");
 }
 for (const panel of panels()) {
     for (const launcher of panel.widgets("org.kde.plasma.kickoff")) {

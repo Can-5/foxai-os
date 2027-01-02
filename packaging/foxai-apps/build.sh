@@ -26,6 +26,10 @@ while IFS='|' read -r app project version release file sum about; do
     [ -z "$(rpm -qp --scripts "$from" 2> /dev/null)" ] || { echo "$app: paketinde betik var" >&2; exit 1; }
     for d in "$root"/usr/share/applications/*.desktop; do
         grep -q '^Comment\[tr\]=' "$d" || sed -i "/^Comment=/a Comment[tr]=$about" "$d"
+        # KWin finds the icon of a window only when the entry is named like it. In
+        # Turkish "i" does not lie between a and z.
+        class="$(LC_ALL=C sed -n 's/^StartupWMClass=\([a-z0-9.-]*\)$/\1/p' "$d" | head -1)"
+        [ -z "$class" ] || [ -e "$(dirname "$d")/$class.desktop" ] || mv "$d" "$(dirname "$d")/$class.desktop"
     done
     # Shared folders belong to other packages.
     (cd "$root" && find . \( -type f -o -type l \) -printf '"/%P"\n'

@@ -33,7 +33,7 @@ Theme=$icons
 name=default
 
 [Wallpaper]
-Image=FoxAI
+Image=FoxAI-Tan
 
 [kcminputrc][Mouse]
 cursorTheme=breeze_cursors

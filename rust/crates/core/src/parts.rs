@@ -21,7 +21,7 @@ impl Part {
         (Part::Code, "kodlama", "Kodlama araçları", "git, gcc, cmake, gdb, podman ve toolbox", "yaklaşık 450 MB"),
         (Part::Game, "oyun", "Oyun araçları", "GameMode, MangoHud ve gamescope", "yaklaşık 20 MB"),
         (Part::Keys, "klavye", "Mekanik klavye sesi", "MechKeys: yazarken mekanik klavye sesi çıkarır", "yaklaşık 10 MB"),
-        (Part::Own, "uygulamalar", "FoxAI uygulamaları", "Evrak, Tutanak, Kroki, Tezgâh ve Buyur", "yaklaşık 60 MB"),
+        (Part::Own, "uygulamalar", "FoxAI uygulamaları", "Evrak, Tutanak, Kroki, Buyur, SoundNest, TextForge ve Tezgâh", "yaklaşık 90 MB"),
     ];
 
     pub fn parse(name: &str) -> Result<Part> {
@@ -45,7 +45,7 @@ impl Part {
             Part::Code => &["git", "gcc", "gcc-c++", "make", "cmake", "gdb", "podman", "toolbox"],
             Part::Game => &["gamemode", "mangohud", "gamescope"],
             Part::Keys => &["foxai-mechkeys"],
-            Part::Own => &["foxai-evrak", "foxai-tutanak", "foxai-kroki", "foxai-tezgah", "foxai-buyur"],
+            Part::Own => &["foxai-evrak", "foxai-tutanak", "foxai-kroki", "foxai-tezgah", "foxai-buyur", "foxai-soundnest", "foxai-textforge"],
         }
     }
 

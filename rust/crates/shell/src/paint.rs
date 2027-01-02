@@ -162,6 +162,29 @@ impl Canvas {
         self.map.fill_path(&path, &paint, FillRule::Winding, Transform::from_scale(self.scale, self.scale), None);
     }
 
+    /// A line that leaves and arrives level, as the trail in the wallpaper.
+    pub fn sweep(&mut self, from: (f32, f32), to: (f32, f32), rgb: Rgb, width: f32, alpha: f32) {
+        let middle = (from.0 + to.0) / 2.0;
+        let mut path = PathBuilder::new();
+        path.move_to(from.0, from.1);
+        path.cubic_to(middle, from.1, middle, to.1, to.0, to.1);
+        self.stroke(path, rgb, width, alpha);
+    }
+
+    pub fn ring(&mut self, middle: (f32, f32), radius: f32, rgb: Rgb, width: f32) {
+        let mut path = PathBuilder::new();
+        path.push_circle(middle.0, middle.1, radius);
+        self.stroke(path, rgb, width, 1.0);
+    }
+
+    fn stroke(&mut self, path: PathBuilder, rgb: Rgb, width: f32, alpha: f32) {
+        let Some(path) = path.finish() else { return };
+        let mut paint = Paint { anti_alias: true, ..Paint::default() };
+        paint.set_color(color(rgb, alpha));
+        let stroke = Stroke { width, ..Stroke::default() };
+        self.map.stroke_path(&path, &paint, &stroke, Transform::from_scale(self.scale, self.scale), None);
+    }
+
     /// `y` is the middle of the line.
     pub fn text(&mut self, fonts: &Fonts, text: &str, x: f32, y: f32, size: f32, strong: bool, rgb: Rgb) {
         let font = fonts.pick(strong);

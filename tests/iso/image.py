@@ -118,6 +118,34 @@ class Image(unittest.TestCase):
         with requests.Session() as s:
             self.assertEqual(sum(foxai_image.sizes(s, self.base + "/a.img.part1of2")), len(DATA))
 
+    def test_size_without_a_network(self):
+        # Nobody listens there, as on a computer before its Wi-Fi is set up.
+        nowhere = "http://127.0.0.1:1/a.img.part1of2"
+        self.addCleanup(setattr, foxai_image, "SIZE", foxai_image.SIZE)
+        with requests.Session() as s:
+            foxai_image.SIZE = 0
+            with self.assertRaises(requests.exceptions.ConnectionError):
+                foxai_image.expected(s, nowhere)
+            foxai_image.SIZE = 42
+            self.assertEqual(foxai_image.expected(s, nowhere), 42)
+            self.assertEqual(foxai_image.expected(s, self.base + "/a.img.part1of2"), len(DATA))
+            # A release that is not there is an error at once.
+            with self.assertRaises(requests.exceptions.HTTPError):
+                foxai_image.expected(s, self.base + "/b.img.part1of2")
+
+    def test_waits_for_a_network_that_comes_back(self):
+        waits, real = [], foxai_image.sizes
+        self.addCleanup(setattr, foxai_image, "sizes", real)
+
+        def once_broken(*a, **k):
+            if not waits:
+                raise requests.exceptions.ConnectionError("away")
+            return real(*a, **k)
+        foxai_image.sizes = once_broken
+        foxai_image.Fetch(requests.Session, self.base + "/one.img", self.file.name,
+                          lambda *a: None, wait=waits.append).run()
+        self.assertEqual(waits, [2])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -36,16 +36,16 @@
   <h1>Güncelleme bozarsa bilgisayar geri&nbsp;döner.</h1>
   <p class="lead">FoxAI OS, Fedora 45 ve KDE üzerine kurulu Türkçe bir Linux. Yeni sistemi çalışanın yanında hazırlar, bir kez dener ve ancak sağlıklı açılırsa tutar.</p>
   <p class="actions">
-    <a class="button" href="https://github.com/Can-5/foxai-os/releases/latest">FoxAI OS 0.5.1'i indir</a>
+    <a class="button" href="https://github.com/Can-5/foxai-os/releases/latest">FoxAI OS 0.6.0'ı indir</a>
     <a class="plain" href="https://github.com/Can-5/foxai-os">Kaynak koduna bak</a>
   </p>
-  <p class="news">Yeni: 0.5.1 çıktı, kurulumu çok daha hızlı. Eski bir sürüm kuruluysa FoxAI Hello onu normal bir güncelleme olarak getirir.</p>
+  <p class="news">Yeni: 0.6.0 çıktı. İlk masaüstünde kendi uygulamalarımız hazır durur, kurulum Dynamic Island'ı isteyip istemediğinizi sorar.</p>
 </section>
 
 <figure class="desktop" data-at="0.96">
   <picture>
     <source srcset="img/acik.webp" media="(prefers-color-scheme: light)">
-    <img src="img/koyu.webp" width="1600" height="1000" alt="FoxAI OS masaüstü: duvar kâğıdında tilkinin izi, altta dock, ortada FoxAI Style penceresi" fetchpriority="high">
+    <img src="img/koyu.webp" width="1280" height="800" alt="FoxAI OS ilk açılışta: üstte saati gösteren ada, ortada FoxAI uygulamalarının durduğu başlangıç panosu, altta dock" fetchpriority="high">
   </picture>
 </figure>
 
@@ -103,15 +103,15 @@
 
 <section id="modlar" data-at="0.96">
   <h2>İşinize göre bir mod</h2>
-  <figure class="shot"><img src="img/masaustu.webp" width="1280" height="800" loading="lazy" alt="Masaüstü: üstte saati gösteren ada, ortada dock, ada ve paneli açıp kapatan pencere"></figure>
+  <figure class="shot"><img src="img/masaustu.webp" width="1280" height="800" loading="lazy" alt="Tıklanınca açılan Dynamic Island, altında başlangıç panosu ve dock"></figure>
   <ul class="lines">
     <li><strong>Oyun modu.</strong> Bildirimler susar, ekran kararmaz. Destekleyen bilgisayarda işlemci tam hıza çıkar.</li>
     <li><strong>Kodlama modu.</strong> Uzun işler yarıda kalmasın diye bilgisayar kendiliğinden uyumaz.</li>
     <li><strong>Laptop modu.</strong> İşlemci tasarruf eder, pil yüzdesi adada hep görünür.</li>
-    <li><strong>Ada.</strong> Saat, çalan müzik, süren işler ve pil üstte küçük bir adada durur. Tıklayınca açılır.</li>
-    <li><strong>Sizin düzeniniz.</strong> Dock, ada ve üst panel ayrı ayrı açılıp kapanır.</li>
+    <li><strong>Dynamic Island.</strong> Saat, çalan müzik, süren işler ve pil üstte küçük bir adada durur. Tıklayınca açılır. Kurulum açılıp açılmayacağını sorar.</li>
+    <li><strong>Sizin düzeniniz.</strong> Dock, ada, başlangıç panosu ve üst panel ayrı ayrı açılıp kapanır.</li>
   </ul>
-  <p class="measure">Mod hiçbir ayarınızı değiştirmez, çıkınca her şey eski haline döner. Bunları ilk açılıştaki pencerede seçer, sonra başlatıcıya "oyun modu" yazarak değiştirirsiniz.</p>
+  <p class="measure">Mod hiçbir ayarınızı değiştirmez, çıkınca her şey eski haline döner. Bunları karşılama penceresinde seçer, sonra başlatıcıya "oyun modu" yazarak değiştirirsiniz.</p>
 </section>
 
 <section id="gizlilik" data-at="0.96">
@@ -148,7 +148,19 @@
 
 <section id="programlar" data-at="0.96">
   <h2>İçinde gelen programlar</h2>
-  <p class="measure">Rust ile yazıldı, arayüzleri Türkçe. Hepsi ayrı pakettir, istemediğinizi kaldırırsınız.</p>
+  <p class="measure">Kurulumla hazır gelirler ve ilk masaüstünde bir arada durur. Hepsi ayrı pakettir, istemediğinizi kaldırırsınız.</p>
+  <h3 class="part">Her gün için</h3>
+  <ul class="program-list">
+    <li><img src="img/evrak.webp" alt="" width="52" height="52" loading="lazy"><div><h3>Evrak</h3><p>Fatura, garanti ve sözleşmeler bir arada, içinde aranır</p></div></li>
+    <li><img src="img/tutanak.webp" alt="" width="52" height="52" loading="lazy"><div><h3>Tutanak</h3><p>Ses kaydını yazıya döker</p></div></li>
+    <li><img src="img/kroki.webp" alt="" width="52" height="52" loading="lazy"><div><h3>Kroki</h3><p>Evinizin planını çizer, içinde gezdirir</p></div></li>
+    <li><img src="img/buyur.svg" alt="" width="52" height="52" loading="lazy"><div><h3>Buyur</h3><p>Bilgisayarı konuşarak ya da yazarak kullandırır; Claude hesabı ister</p></div></li>
+    <li><img src="img/soundnest.webp" alt="" width="52" height="52" loading="lazy"><div><h3>SoundNest</h3><p>Yağmur, dalga ve şömine seslerini karıştırır; arayüzü İngilizce</p></div></li>
+    <li><img src="img/textforge.webp" alt="" width="52" height="52" loading="lazy"><div><h3>TextForge</h3><p>JSON, regex ve metin araçları; arayüzü İngilizce</p></div></li>
+    <li><img src="img/mechkeys.webp" alt="" width="52" height="52" loading="lazy"><div><h3>MechKeys</h3><p>Her klavyeye mekanik klavye sesi</p></div></li>
+    <li><img src="img/tezgah.webp" alt="" width="52" height="52" loading="lazy"><div><h3>Tezgâh</h3><p>Projeleriniz ve silinebilecek derleme artıkları</p></div></li>
+  </ul>
+  <h3 class="part">Bilgisayarınız için</h3>
   <ul class="program-list">
     <li><img src="img/hello.svg" alt="" width="52" height="52"><div><h3>FoxAI Hello</h3><p>Güncellemeler, eski sisteme dönüş, bellek ve açılış süresi</p></div></li>
     <li><img src="img/backup.svg" alt="" width="52" height="52"><div><h3>FoxAI Backup</h3><p>Ev klasörünün saatlik geçmişi, USB diske şifreli yedek</p></div></li>
@@ -167,7 +179,7 @@
   <ol class="steps">
     <li><strong>ISO'yu indirin</strong> ve indirdiğiniz dosyayı aşağıda denetleyin.</li>
     <li><strong>USB belleğe yazın.</strong> Fedora Media Writer bunu yapar. Bellekteki her şey silinir.</li>
-    <li><strong>Bilgisayarı USB'den açın.</strong> Kurucu dili, diski ve kullanıcıyı sorar. Siz seçmeden hiçbir diske dokunulmaz.</li>
+    <li><strong>Bilgisayarı USB'den açın.</strong> Kurucu dili, diski, kullanıcıyı ve Dynamic Island'ı sorar. Siz seçmeden hiçbir diske dokunulmaz.</li>
   </ol>
   <div class="check" id="check">
     <h3>İndirdiğiniz dosya sağlam mı?</h3>
@@ -184,7 +196,7 @@
   <h3>Bilmeniz gerekenler</h3>
   <p class="measure">FoxAI OS genç bir projedir. Kurulum, güncelleme, geri dönüş ve Secure Boot sanal makinelerde sınandı; gerçek bilgisayarlarda geniş çapta denenmedi. Önemli dosyalarınızın yedeği olmadan kurmayın.</p>
   <p class="actions">
-    <a class="button" href="https://github.com/Can-5/foxai-os/releases/latest">FoxAI OS 0.5.1'i indir</a>
+    <a class="button" href="https://github.com/Can-5/foxai-os/releases/latest">FoxAI OS 0.6.0'ı indir</a>
     <a class="plain" href="https://github.com/Can-5/foxai-os/issues">Sorun bildir</a>
   </p>
 </section>
@@ -202,6 +214,10 @@
     <details name="soru">
       <summary>Kurulum ne kadar sürer?</summary>
       <p>Hızlı bir internetle 4-5 dakika. Denememizde sanal makine, 2,2 GB'lık sistemi GitHub'dan indirip 4 dakika 12 saniyede kurdu. Yavaş bir hatta indirme süresi eklenir: saniyede 5 MB inerse yaklaşık 7 dakika. 0.5.0 ve öncesi 1800'den fazla paketi tek tek indirirdi, bu yüzden yarım saati bulabiliyordu.</p>
+    </details>
+    <details name="soru">
+      <summary>Dynamic Island'ı ya da panoyu sonradan kapatabilir miyim?</summary>
+      <p>Evet. FoxAI Style'daki Masaüstü sayfasında ikisinin de anahtarı var, değişiklik hemen görünür. Panoyu kendi köşesindeki "Gizle" de kapatır. Eski bir sürümden güncellediyseniz ikisi siz açana kadar kapalı kalır.</p>
     </details>
     <details name="soru">
       <summary>Kurmadan deneyebilir miyim?</summary>
@@ -250,6 +266,7 @@
 <section id="surumler" data-at="0.86">
   <h2>Sürümler</h2>
   <ol class="releases">
+    <li><h3><a href="https://github.com/Can-5/foxai-os/releases/tag/v45-0.6.0">0.6.0</a> <span>2 Ocak 2027</span></h3><p>Yeni ilk masaüstü: başlangıç panosunda kendi uygulamalarımız hazır durur. Kurulum, Dynamic Island açılsın mı diye sorar. Yeni duvar kâğıdı. SoundNest ve TextForge de içinde gelir. Kurucu artık ağ bağlı değilken de açılır, önce Wi-Fi'yi ayarlarsınız.</p></li>
     <li><h3><a href="https://github.com/Can-5/foxai-os/releases/tag/v45-0.5.1">0.5.1</a> <span>2 Ocak 2027</span></h3><p>Kurulum hızlandı: 1800 paket yerine tek bir hazır sistem iner. Güncellemeler en hızlı yanıt veren sunucudan gelir. Başlatıcıda geri sayım, FoxAI Hello'da açılış süresi.</p></li>
     <li><h3><a href="https://github.com/Can-5/foxai-os/releases/tag/v45-0.5.0">0.5.0</a> <span>1 Ocak 2027</span></h3><p>Oyun, kodlama ve laptop modu. Üstte saat, müzik ve pili gösteren ada. Dock, ada ve panel ilk açılışta seçilir. Ofis ve kodlama programları istenince kurulur, kurulum üçte bir küçülür. Her güncellemede nelerin değiştiği listelenir.</p></li>
     <li><h3><a href="https://github.com/Can-5/foxai-os/releases/tag/v45-0.4.0">0.4.0</a> <span>1 Ocak 2027</span></h3><p>FoxAI Style, Privacy, Time ve karşılama penceresi. Yeni kurulum, açılış ve giriş ekranı. kernel.org bilgisi ve yalnızca güvenlik için güncelleme seçeneği.</p></li>

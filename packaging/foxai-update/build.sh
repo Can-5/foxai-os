@@ -15,6 +15,11 @@ tar -C "$TOP/src" --owner=0 --group=0 --numeric-owner -czf "$TOP/SOURCES/$NAME.t
 # Compiled crates are kept between builds.
 export CARGO_TARGET_DIR="$TOP-target"
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$TOP=/build"$'\x1f'"--remap-path-prefix=$HOME=/home"
+# Each program is linked as a whole, which takes up to 2 GB. One for each
+# processor at once has brought a computer with 16 GB to its end.
+FREE="$(awk '/^MemAvailable/ {print int($2 / 1048576)}' /proc/meminfo)"
+JOBS=$((FREE / 2)); [ "$JOBS" -ge 1 ] || JOBS=1; [ "$JOBS" -le "$(nproc)" ] || JOBS="$(nproc)"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$JOBS}"
 rpmbuild --quiet --define "_buildhost localhost" --nodeps --define "_topdir $TOP" -bb "$SPEC"
 mkdir -p "${FOXAI_RPMS:-$ROOT/rust/target/rpm}"
 cp "$TOP"/RPMS/x86_64/*.rpm "${FOXAI_RPMS:-$ROOT/rust/target/rpm}/"

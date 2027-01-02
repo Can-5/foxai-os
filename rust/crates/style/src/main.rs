@@ -8,8 +8,9 @@ use eframe::egui::{self, Button, Color32, RichText, Sense, Stroke, Ui, pos2, vec
 use foxai_ui::theme::{self, palette, rgb};
 use foxai_ui::{Session, Worker, choice, heading, main_button, question, quiet, row, switch, title};
 use foxai_update_core::color::{Rgb, readable, text_on};
-use foxai_update_core::dock::ICONS;
+use foxai_update_core::dock::{Dock, ICONS};
 use foxai_update_core::look::{self, ACCENTS as COLORS, Kept, Look, Tone};
+use foxai_update_core::panel;
 use foxai_update_core::system::run;
 
 use paper::{FORMS, Form, HIGH, Picture, WIDE};
@@ -28,6 +29,7 @@ struct App {
     worker: Worker,
     page: Page,
     now: Look,
+    desk: Dock,
     custom: [u8; 3],
     form: Form,
     kept: Kept,
@@ -50,6 +52,7 @@ impl App {
             page: Page::Color,
             custom: [(c >> 16) as u8, (c >> 8) as u8, c as u8],
             now,
+            desk: Dock::load(),
             form: Form::Trail,
             kept,
             name: String::new(),
@@ -74,25 +77,27 @@ impl eframe::App for App {
             let paper = self.now.paper.take();
             self.now = Look::now();
             self.now.paper = paper.or(self.now.paper.take());
+            self.desk = Dock::load();
         }
         // Back from System Settings, where the same things can be changed.
         let front = ui.input(|i| i.viewport().focused).unwrap_or(true);
         if front && !std::mem::replace(&mut self.front, front) && !self.worker.busy() {
             self.now = Look::now();
+            self.desk = Dock::load();
             self.hours = look::hours();
         }
         self.front = front;
         const PAGES: [(Page, &str); 5] = [
-            (Page::Color, "Tema ve renk"), (Page::Paper, "Duvar kâğıdı"), (Page::Dock, "Dock"),
+            (Page::Color, "Tema ve renk"), (Page::Paper, "Duvar kâğıdı"), (Page::Dock, "Masaüstü"),
             (Page::Windows, "Pencere ve yazı"), (Page::Kept, "Görünümlerim"),
         ];
         let mut wish = self.now.clone();
-        let mut act = None;
+        let (mut act, mut desk) = (None, self.desk);
         let (now, hours, custom, form, kept, name, asked) = (&self.now, &self.hours, &mut self.custom, &mut self.form, &mut self.kept, &mut self.name, &mut self.asked);
         self.session.frame(ui, "FoxAI Style", &PAGES, &mut self.page, |s, ui, page| match page {
             Page::Color => act = color_page(ui, &mut wish, custom, hours),
             Page::Paper => act = paper_page(ui, now, form),
-            Page::Dock => dock_page(ui, &mut wish),
+            Page::Dock => dock_page(ui, &mut wish, &mut desk),
             Page::Windows => windows_page(ui, &mut wish),
             Page::Kept => kept_page(s, ui, now, &mut wish, kept, name, asked),
         });
@@ -108,6 +113,10 @@ impl eframe::App for App {
             && let Err(e) = run("systemd-run", &["--user", "--quiet", "--collect", "systemsettings", settings])
         {
             self.session.notice = Some((format!("Sistem Ayarları açılamadı: {e:#}"), true));
+        }
+        if desk != self.desk {
+            let old = std::mem::replace(&mut self.desk, desk);
+            self.worker.start(&mut self.session, "Masaüstü değiştiriliyor", move || panel::change(desk, old).map(|()| String::new()));
         }
         if wish != self.now {
             self.change(wish);
@@ -278,8 +287,18 @@ fn paper_page(ui: &mut Ui, now: &Look, form: &mut Form) -> Option<Act> {
     act
 }
 
-fn dock_page(ui: &mut Ui, wish: &mut Look) {
-    title(ui, "Dock");
+fn dock_page(ui: &mut Ui, wish: &mut Look, desk: &mut Dock) {
+    title(ui, "Masaüstü");
+    for (on, name, about) in [
+        (&mut desk.island, "Dynamic Island", "Üstte ortada duran küçük siyah ada: saat, çalan müzik, süren işler ve pil."),
+        (&mut desk.home, "Başlangıç panosu", "Masaüstünde, pencerelerin arkasında duran FoxAI uygulamaları."),
+        (&mut desk.shown, "Dock", "Altta duran program çubuğu. Kapatınca başlat menüsü ve görev çubuğu üstteki panele gelir."),
+    ] {
+        if switch(ui, *on, true, name, about) {
+            *on = !*on;
+        }
+        ui.separator();
+    }
     heading(ui, "Simge boyutu");
     if let Some(icon) = choice(ui, Some(wish.icon), &ICONS) {
         wish.icon = icon;

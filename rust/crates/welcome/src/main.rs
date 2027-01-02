@@ -130,17 +130,7 @@ impl eframe::App for App {
         }
         if dock != self.dock {
             let old = std::mem::replace(&mut self.dock, dock);
-            self.worker.start(&mut self.session, "Masaüstü değiştiriliyor", move || {
-                dock.change(old)?;
-                let told = reload();
-                if dock.shown != old.shown {
-                    panel::with_tasks(!dock.shown)?;
-                }
-                if dock.island != old.island {
-                    panel::with_clock(!dock.island)?;
-                }
-                told.map(|()| String::new())
-            });
+            self.worker.start(&mut self.session, "Masaüstü değiştiriliyor", move || panel::change(dock, old).map(|()| String::new()));
         }
         if let Some(hide) = wish.hide {
             self.hidden = Some(hide);
@@ -157,13 +147,6 @@ impl eframe::App for App {
 
 fn installed() -> Vec<bool> {
     Part::ALL.iter().map(|p| p.0.installed()).collect()
-}
-
-/// The shell reads its settings again.
-fn reload() -> anyhow::Result<()> {
-    run("busctl", &["--user", "call", "org.foxai.Shell", "/org/foxai/Shell", "org.foxai.Shell1", "Reload"])
-        .map(drop)
-        .map_err(|_| anyhow::anyhow!("Kaydedildi, FoxAI Shell yeniden başlayınca geçerli olur"))
 }
 
 fn has(parts: &[bool], part: Part) -> bool {
@@ -247,7 +230,8 @@ fn desk_page(ui: &mut Ui, dock: &mut Dock, hidden: Option<bool>, busy: bool, wis
     ui.add_space(6.0);
     for (on, name, about) in [
         (&mut dock.shown, "Dock", "Altta duran program çubuğu. Kapatınca başlat menüsü ve görev çubuğu üstteki panele gelir."),
-        (&mut dock.island, "Ada", "Üstte ortada duran küçük siyah ada: saat, çalan müzik, süren işler ve pil. Tıklayınca açılır, müziği oradan durdurursunuz."),
+        (&mut dock.home, "Başlangıç panosu", "Masaüstünde, pencerelerin arkasında duran FoxAI uygulamaları."),
+        (&mut dock.island, "Dynamic Island", "Üstte ortada duran küçük siyah ada: saat, çalan müzik, süren işler ve pil. Tıklayınca açılır, müziği oradan durdurursunuz."),
     ] {
         ui.separator();
         if switch(ui, *on, !busy, name, about) {
@@ -359,17 +343,23 @@ fn places_page(ui: &mut Ui) -> Option<&'static str> {
 }
 
 fn main() -> eframe::Result {
-    // Started by the session: only once for each user.
-    if std::env::args().nth(1).as_deref() == Some("--ilk") {
-        let done = foxai_update_core::dock::folder().with_file_name("foxai-welcome");
-        if done.exists() {
+    let first = std::env::args().nth(1).as_deref() == Some("--ilk");
+    let done = foxai_update_core::dock::folder().with_file_name("foxai-welcome");
+    // Started by the session: only once for each user, and not where the start
+    // board already offers the tour.
+    if first && (done.exists() || Dock::load().home) {
+        return Ok(());
+    }
+    // Written before, so that a fault cannot bring the window each time.
+    if !done.exists()
+        && let Err(e) = write_atomic(&done, b"1\n")
+    {
+        eprintln!("{}: {e:#}", done.display());
+        if first {
             return Ok(());
         }
-        // Written before, so that a fault cannot bring the window each time.
-        if let Err(e) = write_atomic(&done, b"1\n") {
-            eprintln!("{}: {e:#}", done.display());
-            return Ok(());
-        }
+    }
+    if first {
         foxai_update_core::dock::wait_for_desktop();
     }
     foxai_ui::open("org.foxai.Welcome", "FoxAI OS", App::new)

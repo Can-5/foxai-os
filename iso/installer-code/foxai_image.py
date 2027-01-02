@@ -18,6 +18,8 @@ CHUNK = 1024 * 1024
 TIMEOUT = (20, 60)
 # Tries in a row that bring nothing at all before it gives up.
 TRIES = 12
+# Size of the image in bytes. build.sh fills it in.
+SIZE = 0
 
 
 def parts(url):
@@ -41,6 +43,20 @@ def sizes(session, url, **options):
     return found
 
 
+def expected(session, url, **options):
+    """Bytes of the whole image, also while there is no network yet.
+
+    Anaconda asks this before the user has seen a page, and ends itself when it
+    gets an error. A computer with Wi-Fi only would never come to its settings.
+    """
+    try:
+        return sum(sizes(session, url, **options))
+    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+        if not SIZE:
+            raise
+        return SIZE
+
+
 class Fetch:
     """One download. `new_session` is called once for each part."""
 
@@ -57,8 +73,7 @@ class Fetch:
 
     def run(self):
         """Raises RequestException or OSError when it cannot be finished."""
-        with self._new_session() as session:
-            all_sizes = sizes(session, self._url, **self._options)
+        all_sizes = self._sizes()
         total = sum(all_sizes)
         # A full disk shows now and not after an hour.
         with open(self._path, "wb") as image:
@@ -83,6 +98,19 @@ class Fetch:
         if self._error:
             raise self._error
         self._report(total, total, speed)
+
+    def _sizes(self):
+        """The disk is ready by now: a short break must not end it all."""
+        failed = 0
+        while True:
+            try:
+                with self._new_session() as session:
+                    return sizes(session, self._url, **self._options)
+            except (requests.exceptions.ConnectionError, requests.exceptions.Timeout):
+                failed += 1
+                if failed >= TRIES:
+                    raise
+                self._wait(min(2 ** failed, 30))
 
     def _guarded(self, url, start, size):
         try:

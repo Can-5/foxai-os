@@ -1,6 +1,6 @@
 Name:           foxai-branding
 Version:        45
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        The look of FoxAI OS
 # The signs of the keyboard on the start screen come from Plymouth's Spinner.
 License:        MIT AND GPL-2.0-or-later
@@ -26,6 +26,8 @@ Source17:       FoxAIDark.colors
 Source18:       previews
 Source19:       kscreenlockerrc
 Source20:       knighttimerc
+Source21:       tan-light.svg
+Source22:       tan-dark.svg
 BuildArch:      noarch
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  plymouth-theme-spinner
@@ -42,6 +44,10 @@ W=%{buildroot}%{_datadir}/wallpapers/FoxAI
 install -Dm0644 "%{SOURCE2}" $W/metadata.json
 install -Dm0644 "%{SOURCE0}" $W/contents/images/3840x2160.svg
 install -Dm0644 "%{SOURCE1}" $W/contents/images_dark/3840x2160.svg
+N=%{buildroot}%{_datadir}/wallpapers/FoxAI-Tan
+install -Dm0644 "%{SOURCE21}" $N/contents/images/3840x2160.svg
+install -Dm0644 "%{SOURCE22}" $N/contents/images_dark/3840x2160.svg
+echo '{ "KPlugin": { "Id": "FoxAI-Tan", "Name": "FoxAI OS, tan", "License": "MIT" } }' > $N/metadata.json
 install -Dm0644 "%{SOURCE3}" %{buildroot}%{_datadir}/plasma/shells/org.kde.plasma.desktop/contents/updates/foxai-desktop.js
 install -Dm0644 "%{SOURCE4}" %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/foxai-logo.svg
 install -Dm0644 "%{SOURCE5}" %{buildroot}%{_sysconfdir}/xdg/plasma-workspace/env/zz-foxai.sh
@@ -96,12 +102,16 @@ fi
 %{_userunitdir}/plasma-login-kwin_wayland.service.d
 %{_prefix}/lib/plasmalogin/plasmalogin.conf.d/90-foxai.conf
 %{_datadir}/wallpapers/FoxAI
+%{_datadir}/wallpapers/FoxAI-Tan
 %{_sysconfdir}/xdg/plasma-workspace/env/zz-foxai.sh
 %{_datadir}/foxai
 %{_datadir}/icons/hicolor/scalable/apps/foxai-logo.svg
 %{_datadir}/plasma/shells/org.kde.plasma.desktop/contents/updates/foxai-desktop.js
 
 %changelog
+* Sat Jan 02 2027 FoxAI OS Team <team@foxai.os> - 45-4
+- New wallpaper for new users, with a light and a dark picture
+
 * Fri Jan 01 2027 FoxAI OS Team <team@foxai.os> - 45-3
 - Start screen, splash screen and global themes of our own, light and dark
 

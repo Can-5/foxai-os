@@ -3,6 +3,8 @@
 
 use anyhow::{Context, Result};
 
+use crate::dock::Dock;
+
 /// Start menu and task bar that were added here carry a mark, so that those
 /// the user has added stay when the dock comes back.
 fn script(tasks: bool) -> String {
@@ -73,6 +75,20 @@ pub fn hide(hidden: bool) -> Result<()> {
 
 pub fn with_tasks(tasks: bool) -> Result<()> {
     ask(&script(tasks)).map(drop)
+}
+
+/// Saves the settings of the dock, tells the shell, and lets Plasma's panel
+/// follow. What is still to come happens although the shell does not answer.
+pub fn change(dock: Dock, old: Dock) -> Result<()> {
+    dock.change(old)?;
+    let told = crate::system::run("busctl", &["--user", "call", "org.foxai.Shell", "/org/foxai/Shell", "org.foxai.Shell1", "Reload"]);
+    if dock.shown != old.shown {
+        with_tasks(!dock.shown)?;
+    }
+    if dock.island != old.island {
+        with_clock(!dock.island)?;
+    }
+    told.map(drop).map_err(|_| anyhow::anyhow!("Kaydedildi, FoxAI Shell yeniden başlayınca geçerli olur"))
 }
 
 fn ask(script: &str) -> Result<String> {

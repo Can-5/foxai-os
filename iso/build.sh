@@ -45,7 +45,7 @@ xorriso -osirrox on -indev "$BASE" -extract /images/install.img stage/install.im
 CODE=usr/lib64/python3.15/site-packages/pyanaconda/modules/payloads
 unsquashfs -q -n -no-xattrs -d stage/root stage/install.img "$CODE/payload/live_image/installation.py" "$CODE/source/live_image/initialization.py" > /dev/null
 patch -s -p1 -d "stage/root/$CODE" < "$ROOT/iso/installer-code/anaconda.patch"
-cp "$ROOT/iso/installer-code/foxai_image.py" "stage/root/$CODE/payload/live_image/"
+sed "s/^SIZE = 0$/SIZE = $(stat -c %s "$IMAGE")/" "$ROOT/iso/installer-code/foxai_image.py" > "stage/root/$CODE/payload/live_image/foxai_image.py"
 chmod -R u+rwX stage/root; cp -R stage/root/. product/; rm -rf stage
 # The second way fetches its packages from the quickest mirror as well.
 install -Dm0644 "$ROOT/rust/repos/foxai-dnf.conf" product/usr/share/dnf5/libdnf.conf.d/40-foxai.conf

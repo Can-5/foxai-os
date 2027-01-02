@@ -74,6 +74,7 @@ fn kde_color(text: &str) -> Option<Rgb> {
     })
 }
 
+/// Ours are FoxAI and FoxAI-Tan.
 const OURS: &str = "/usr/share/wallpapers/FoxAI";
 const LOCK: &str = "Greeter][Wallpaper][org.kde.image][General";
 
@@ -131,7 +132,7 @@ impl Look {
             let locked = read("kscreenlockerrc", LOCK, "Image").unwrap_or_default();
             let locked = locked.trim_start_matches("file://").trim_end_matches('/');
             let before = old.paper.as_deref().unwrap_or_default().trim_end_matches('/');
-            if locked.is_empty() || locked == before || locked == OURS {
+            if locked.is_empty() || locked == before || locked.starts_with(OURS) {
                 write("kscreenlockerrc", LOCK, "Image", Some(&format!("file://{paper}")))?;
             }
         }

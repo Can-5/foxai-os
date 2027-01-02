@@ -3,6 +3,7 @@
 //! happens.
 
 mod answers;
+mod board;
 mod bus;
 mod countdown;
 mod island;
@@ -61,6 +62,14 @@ const FIRST_PINS: [&str; 9] = [
     "org.foxai.Backup", "org.foxai.Storage", "org.foxai.Driver", "org.foxai.Security",
 ];
 
+/// The same for those whose installer asked about the desktop. Their tools of
+/// the system stand on the board, so that the dock has room for programs.
+const NEW_PINS: [&str; 11] = [
+    "org.mozilla.firefox", "org.kde.dolphin", "org.kde.konsole", "io.github.can5.foxcenter", "evrak", "tutanak",
+    "kroki", "io.github.can5.buyur", "soundnest", "org.foxai.Hello", "org.foxai.Style",
+];
+const PROGRAMS: &str = "/usr/share/applications";
+
 /// One surface on the screen and its picture memory.
 struct Panel {
     layer: LayerSurface,
@@ -103,6 +112,14 @@ pub struct Shell {
     reporters: Vec<(String, String)>,
     island: Island,
     island_panel: Option<Panel>,
+    /// An invisible line from panel to dock. Its height tells when Plasma's panel
+    /// came, which then lies on the island.
+    feeler: Option<Panel>,
+    board: board::Board,
+    board_panel: Option<Panel>,
+    /// The timer of each minute runs.
+    ticking: bool,
+    programs_seen: Option<SystemTime>,
     /// Music and battery are followed from the first island on.
     island_followed: bool,
     count: Option<countdown::Countdown>,
@@ -238,6 +255,11 @@ fn run() -> Result<()> {
         reporters: vec![],
         island: Island::default(),
         island_panel: None,
+        feeler: None,
+        board: board::Board::default(),
+        board_panel: None,
+        ticking: false,
+        programs_seen: fs::metadata(PROGRAMS).and_then(|m| m.modified()).ok(),
         island_followed: false,
         count: None,
         keeper: mode::keeper(),
@@ -278,6 +300,7 @@ fn run() -> Result<()> {
         let _ = shell.keeper.send((shell.set.mode, false));
     }
     shell.place_island();
+    shell.place_board();
     while !shell.exit {
         events.dispatch(None, &mut shell)?;
         shell.draw_all()?;
@@ -334,6 +357,7 @@ fn pins_file() -> PathBuf {
 fn read_pins() -> Vec<String> {
     match fs::read_to_string(pins_file()) {
         Ok(text) => text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect(),
+        Err(_) if dock::asked_by_installer() => NEW_PINS.map(String::from).into(),
         Err(_) => FIRST_PINS.map(String::from).into(),
     }
 }
@@ -355,7 +379,7 @@ impl Shell {
         for d in &mut self.docks {
             d.panel.stale = true;
         }
-        for p in [&mut self.launcher_panel, &mut self.menu_panel, &mut self.island_panel].into_iter().flatten() {
+        for p in [&mut self.launcher_panel, &mut self.menu_panel, &mut self.island_panel, &mut self.board_panel].into_iter().flatten() {
             p.stale = true;
         }
     }
@@ -371,6 +395,7 @@ impl Shell {
         if waiting != self.update_waiting {
             self.update_waiting = waiting;
             self.windows_changed();
+            self.place_board();
         }
     }
 
@@ -437,6 +462,7 @@ impl Shell {
         }
         self.place_docks();
         self.place_island();
+        self.place_board();
         self.hide_later();
     }
 
@@ -510,6 +536,7 @@ impl Shell {
         let screen = self.outputs.outputs().find(|o| size_of(&self.outputs, o).is_some());
         let (true, Some(screen)) = (self.set.island, screen) else {
             self.island_panel = None;
+            self.feeler = None;
             return;
         };
         self.island.mode = self.set.mode;
@@ -528,14 +555,114 @@ impl Shell {
             }
             Err(e) => eprintln!("Ada açılamadı: {e:#}"),
         }
+        if self.feeler.is_none()
+            && let Ok(p) = Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Background, "feeler", (1, 1), Some(&screen))
+        {
+            p.layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT);
+            p.layer.set_size(1, 0);
+            p.layer.commit();
+            self.feeler = Some(p);
+        }
         if !std::mem::replace(&mut self.island_followed, true) {
             bus::follow_island(self.tell.clone());
-            let timer = Timer::from_duration(next_minute());
-            let _ = self.loop_handle.insert_source(timer, |_, (), shell| {
-                shell.tell_time();
-                TimeoutAction::ToDuration(next_minute())
-            });
         }
+        self.tick();
+    }
+
+    /// Opens or closes the start board as the settings say, as large as the
+    /// screen allows.
+    fn place_board(&mut self) {
+        let screen = self.outputs.outputs().find_map(|o| size_of(&self.outputs, &o).map(|s| (o, s)));
+        let (true, Some((screen, size))) = (self.set.home, screen) else {
+            self.board_panel = None;
+            return;
+        };
+        self.board.new = !toured().exists();
+        self.board.update = self.update_waiting;
+        // Plasma's panel, and the dock also where it hides.
+        let taken = 40 + if self.set.shown { view::dock_zone(self.set.icon) as u32 } else { 0 };
+        let Some(size) = self.board.build(&self.apps, (size.0, size.1.saturating_sub(taken))) else {
+            self.board_panel = None;
+            return;
+        };
+        self.tell_time();
+        if let Some(p) = &mut self.board_panel {
+            p.resize(size);
+            p.layer.commit();
+            return;
+        }
+        // Behind every window, before the wallpaper, and in the middle of what
+        // panel and dock leave.
+        match Panel::new(&self.compositor, &self.layers, &self.shm, &self.qh, Layer::Bottom, "board", size, Some(&screen)) {
+            Ok(p) => {
+                p.layer.commit();
+                self.board_panel = Some(p);
+            }
+            Err(e) => eprintln!("Pano açılamadı: {e:#}"),
+        }
+        self.tick();
+    }
+
+    fn press_board(&mut self, at: (f64, f64)) {
+        match self.board.hit(at) {
+            Some(board::Hit::Start(id)) => self.start_id(id),
+            Some(board::Hit::Search) => self.toggle_launcher(None),
+            Some(board::Hit::Tour) => {
+                self.start_id("org.foxai.Welcome");
+                self.tour_done();
+            }
+            Some(board::Hit::NoTour) => self.tour_done(),
+            Some(board::Hit::Hide) => {
+                self.set.home = false;
+                self.save_settings();
+                self.place_board();
+                std::thread::spawn(|| {
+                    if let Err(e) = mode::say("org.foxai.Style", "Pano gizlendi. FoxAI Style'dan geri açılır.") {
+                        eprintln!("Bildirim gösterilemedi: {e}");
+                    }
+                });
+            }
+            None => {}
+        }
+    }
+
+    fn tour_done(&mut self) {
+        if let Err(e) = foxai_update_core::state::write_atomic(&toured(), b"1\n") {
+            eprintln!("{}: {e:#}", toured().display());
+        }
+        self.board.new = false;
+        self.place_board();
+    }
+
+    /// Once a minute, as long as the shell runs.
+    fn tick(&mut self) {
+        if std::mem::replace(&mut self.ticking, true) {
+            return;
+        }
+        let timer = Timer::from_duration(next_minute());
+        let _ = self.loop_handle.insert_source(timer, |_, (), shell| {
+            shell.tell_time();
+            // Programs come and go, also without the launcher being opened.
+            let changed = fs::metadata(PROGRAMS).and_then(|m| m.modified()).ok();
+            if shell.board_panel.is_some() && std::mem::replace(&mut shell.programs_seen, changed) != changed {
+                (shell.apps, shell.settings) = apps::read_all(&shell.folders);
+                shell.windows_changed();
+                shell.place_board();
+            }
+            TimeoutAction::ToDuration(next_minute())
+        });
+    }
+
+    /// KWin puts what comes last above the others of its layer, so the island
+    /// comes again.
+    fn raise_island(&mut self) {
+        let timer = Timer::from_duration(Duration::from_millis(800));
+        let _ = self.loop_handle.insert_source(timer, |_, (), shell| {
+            if shell.island_panel.take().is_some() {
+                shell.place_island();
+            }
+            TimeoutAction::Drop
+        });
     }
 
     fn tell_time(&mut self) {
@@ -546,6 +673,13 @@ impl Shell {
         let day = DAYS[now.weekday().to_monday_zero_offset() as usize];
         let month = MONTHS[now.month() as usize - 1];
         let (clock, date) = (format!("{:02}:{:02}", now.hour(), now.minute()), format!("{} {month} {day}", now.day()));
+        let greeting = board::greeting(now.hour());
+        if self.board.greeting != greeting || self.board.date != date {
+            (self.board.greeting, self.board.date) = (greeting.into(), date.clone());
+            if let Some(p) = &mut self.board_panel {
+                p.stale = true;
+            }
+        }
         self.island_change(|i| (i.clock, i.date) = (clock, date));
     }
 
@@ -649,6 +783,11 @@ impl Shell {
         }
         self.windows_changed();
     }
+}
+
+/// Written when the short tour was opened or refused.
+fn toured() -> PathBuf {
+    dock::folder().with_file_name("foxai-welcome")
 }
 
 /// Until the clock shows something new.
@@ -972,6 +1111,20 @@ impl Shell {
             p.layer.wl_surface().set_input_region(Some(region.wl_region()));
             p.present(&c)?;
         }
+        if let Some(p) = &mut self.feeler
+            && p.ready && p.stale
+            && let Some(c) = Canvas::new(p.size.0, p.size.1, p.scale)
+        {
+            p.layer.wl_surface().set_input_region(Some(Region::new(&self.compositor)?.wl_region()));
+            p.present(&c)?;
+        }
+        if let Some(p) = &mut self.board_panel
+            && p.ready && p.stale
+            && let Some(mut c) = Canvas::new(p.size.0, p.size.1, p.scale)
+        {
+            self.board.draw(&mut c, &self.fonts, &mut self.icons, colors);
+            p.present(&c)?;
+        }
         if let Some(p) = &mut self.launcher_panel
             && p.ready && p.stale
             && let Some(mut c) = Canvas::new(p.size.0, p.size.1, p.scale)
@@ -996,6 +1149,8 @@ impl Shell {
             .chain(self.launcher_panel.as_mut())
             .chain(self.menu_panel.as_mut())
             .chain(self.island_panel.as_mut())
+            .chain(self.board_panel.as_mut())
+            .chain(self.feeler.as_mut())
             .find(|p| p.layer.wl_surface() == surface)
     }
 }
@@ -1009,6 +1164,10 @@ impl LayerShellHandler for Shell {
             self.menu_panel = None;
         } else if is(&self.island_panel) {
             self.island_panel = None;
+        } else if is(&self.feeler) {
+            self.feeler = None;
+        } else if is(&self.board_panel) {
+            self.board_panel = None;
         } else {
             // Its screen is gone, or comes back in a moment with another size.
             self.docks.retain(|d| d.panel.layer.wl_surface() != layer.wl_surface());
@@ -1016,6 +1175,9 @@ impl LayerShellHandler for Shell {
     }
 
     fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface, new: LayerSurfaceConfigure, _: u32) {
+        if self.feeler.as_ref().is_some_and(|p| p.layer.wl_surface() == layer.wl_surface() && p.ready && p.size.1 != new.new_size.1) {
+            self.raise_island();
+        }
         if let Some(p) = self.panel_of(layer.wl_surface()) {
             let pick = |given: u32, own: u32| if given == 0 { own } else { given };
             p.size = (pick(new.new_size.0, p.size.0), pick(new.new_size.1, p.size.1));
@@ -1045,10 +1207,12 @@ impl OutputHandler for Shell {
     fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
         self.place_docks();
         self.place_island();
+        self.place_board();
     }
     fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
         self.place_docks();
         self.place_island();
+        self.place_board();
     }
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, gone: wl_output::WlOutput) {
         self.docks.retain(|d| d.output != gone);
@@ -1134,6 +1298,7 @@ impl PointerHandler for Shell {
             let on_launcher = self.launcher_panel.as_ref().is_some_and(|p| p.layer.wl_surface() == &e.surface);
             let on_menu = self.menu_panel.as_ref().is_some_and(|p| p.layer.wl_surface() == &e.surface);
             let on_island = self.island_panel.as_ref().is_some_and(|p| p.layer.wl_surface() == &e.surface);
+            let on_board = self.board_panel.as_ref().is_some_and(|p| p.layer.wl_surface() == &e.surface);
             match e.kind {
                 PointerEventKind::Enter { serial } => {
                     if let Some((_, Some(shape))) = &self.pointer {
@@ -1145,6 +1310,9 @@ impl PointerHandler for Shell {
                     }
                 }
                 PointerEventKind::Leave { .. } => {
+                    if on_board && let Some(p) = &mut self.board_panel {
+                        p.stale |= self.board.point(None);
+                    }
                     if on_island {
                         self.turn_island(false);
                     }
@@ -1164,6 +1332,11 @@ impl PointerHandler for Shell {
                         }
                     } else if on_island {
                         self.press_island(e.position);
+                    } else if on_board {
+                        const LEFT: u32 = 0x110;
+                        if button == LEFT {
+                            self.press_board(e.position);
+                        }
                     } else if on_launcher {
                         self.press_launcher(e.position);
                     } else if on_menu
@@ -1186,6 +1359,8 @@ impl PointerHandler for Shell {
             if matches!(e.kind, PointerEventKind::Motion { .. }) || (entered && !on_launcher) {
                 if let Some(d) = on_dock.and_then(|i| self.docks.get_mut(i)) {
                     d.panel.stale |= d.dock.point(Some(e.position));
+                } else if on_board && let Some(p) = &mut self.board_panel {
+                    p.stale |= self.board.point(Some(e.position));
                 } else if on_launcher && let Some(p) = &mut self.launcher_panel {
                     p.stale |= self.grid.point(e.position, p.size);
                 } else if on_menu && let Some(p) = &mut self.menu_panel {

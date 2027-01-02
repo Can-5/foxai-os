@@ -1,7 +1,8 @@
 # One of our own programs, taken unchanged from its released package.
 # build.sh gives: app, appversion, apprelease, about, old, root, filelist, needs
 %global debug_package %{nil}
-# The files stay byte for byte as released.
+# The files stay byte for byte as released, except the menu entry: a Turkish
+# line, and the name that lets its windows find their icon.
 %global __os_install_post %{nil}
 %global source_date_epoch_from_changelog 0
 %global _build_id_links none

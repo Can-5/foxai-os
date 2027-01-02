@@ -1,7 +1,9 @@
 # name|project on GitHub|version|release of our package|file|SHA-256|what it does
-evrak|evrak|0.1.0|1|Evrak-0.1.0-1.x86_64.rpm|2dc04c8f24c2bb1da614f19971462775aaa1111924922cdc42f5dcffde879fad|Fatura, garanti, sözleşme: hepsi bir arada, hepsi aranabilir
-tutanak|tutanak|0.1.1|1|Tutanak-0.1.1-1.x86_64.rpm|f82dafa7dc7fd7cd17dddc9fca8fcb3e0fa26afe263190520d84f84ed03c22a8|Ses kayıtlarını yazıya döker, içinde aratır
+evrak|evrak|0.1.0|2|Evrak-0.1.0-1.x86_64.rpm|2dc04c8f24c2bb1da614f19971462775aaa1111924922cdc42f5dcffde879fad|Fatura, garanti, sözleşme: hepsi bir arada, hepsi aranabilir
+tutanak|tutanak|0.1.1|2|Tutanak-0.1.1-1.x86_64.rpm|f82dafa7dc7fd7cd17dddc9fca8fcb3e0fa26afe263190520d84f84ed03c22a8|Ses kayıtlarını yazıya döker, içinde aratır
 buyur|buyur|0.1.0|1|buyur-0.1.0-1.x86_64.rpm|294eceb8889074bdcc311cfd2786ef08615626798d6b2ab4b1034cd4174249a1|Bilgisayarı konuşarak ya da yazarak kullan
-tezgah|tezgah|0.2.0|1|Tezgah-0.2.0-1.x86_64.rpm|b33caf33f944976d2e409f0990cfd07a9d8beb0f4bbaf8f71194b79d303cb04e|Hangi projeler yalnızca bu diskte, hangi derleme artıkları silinebilir
-mechkeys|mechkeys-desktop|0.1.0|1|mechkeys-desktop-0.1.0-1.x86_64.rpm|3658a0c33cbb60168407ecbe561376cc6f93562f808e554f85a237f0ca552539|Her klavyeye mekanik klavye sesi
-kroki|kroki|0.1.0|1|Kroki-0.1.0-1.x86_64.rpm|26e1d3b4109ae7bb0b6bdb33afc99cb9667daa4e74d934df8bb9b0cc325d09ae|Evinin planını çiz, içinde gez, malzemesini hesapla
+tezgah|tezgah|0.2.0|2|Tezgah-0.2.0-1.x86_64.rpm|b33caf33f944976d2e409f0990cfd07a9d8beb0f4bbaf8f71194b79d303cb04e|Hangi projeler yalnızca bu diskte, hangi derleme artıkları silinebilir
+mechkeys|mechkeys-desktop|0.1.0|2|mechkeys-desktop-0.1.0-1.x86_64.rpm|3658a0c33cbb60168407ecbe561376cc6f93562f808e554f85a237f0ca552539|Her klavyeye mekanik klavye sesi
+kroki|kroki|0.1.0|2|Kroki-0.1.0-1.x86_64.rpm|26e1d3b4109ae7bb0b6bdb33afc99cb9667daa4e74d934df8bb9b0cc325d09ae|Evinin planını çiz, içinde gez, malzemesini hesapla
+soundnest|SoundNest|0.1.0|1|SoundNest-0.1.0-1.x86_64.rpm|0ff163460f7ab2a7bb515d3358a8a28f1c7c169a2d85d0a898208e3a0428dc4b|Yağmur, dalga, rüzgâr ve şömine seslerini karıştırır
+textforge|TextForge|0.1.0|1|TextForge-0.1.0-1.x86_64.rpm|ec0a70e3089b5edb55a98ca1fc8cc91066669bc2c04aa8008cc408410f631e4b|JSON, regex, karşılaştırma ve on bir metin aracı daha

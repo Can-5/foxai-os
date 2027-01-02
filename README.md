@@ -25,7 +25,8 @@ Packages, kernels and signatures come from Fedora. FoxAI OS adds:
 | `foxai-branding` | Global themes "FoxAI" light and dark, wallpaper, start picture, splash and lock screen |
 
 Everything of FoxAI that runs on the computer is written in Rust; Python only
-draws pictures when the packages are made. One service (`foxai-updated`) serves
+draws pictures when the packages are made, and asks one question in the installer,
+which is a Python program itself. One service (`foxai-updated`) serves
 all windows, starts when it is called and ends after a minute. The dock is the
 only FoxAI program that stays in memory: about 4 MB of its own.
 
@@ -88,8 +89,14 @@ opened again at any time, and the launcher understands "oyun modu" as well.
 A mode changes no setting. The shell borrows these things from the services of
 the desktop, which take them back when the mode or the shell ends.
 
-The dock, the island (time, music, running jobs, battery) and Plasma's panel can
-each be switched off. Without the dock the panel gets a start menu and a task bar.
+The installer asks whether Dynamic Island should be on and has no answer
+beforehand; the dock and the start board can be left out on the same page. The
+answer lies in `/etc/foxai/masaustu` and holds for everyone who has not chosen
+for themselves. The start board shows our own programs on the desktop, behind all
+windows.
+
+The dock, the island (time, music, running jobs, battery), the board and Plasma's
+panel can each be switched off in FoxAI Style. Without the dock the panel gets a start menu and a task bar.
 
 To save room the installer leaves out LibreOffice, Java, digiKam, containers,
 Plasma's wallpapers and tables for old national maps: 5.4 instead of 8.2 GB of
@@ -101,7 +108,7 @@ packages. `foxai-update parca ekle ofis` or FoxAI Welcome brings a set:
 | `kodlama` | git, gcc, make, cmake, gdb, podman, toolbox |
 | `oyun` | GameMode, MangoHud, gamescope |
 | `klavye` | MechKeys |
-| `uygulamalar` | Evrak, Tutanak, Kroki, Tezgâh, Buyur |
+| `uygulamalar` | Evrak, Tutanak, Kroki, Tezgâh, Buyur, SoundNest, TextForge |
 
 ## Your files
 
@@ -165,9 +172,12 @@ alone, for example with `sudo dnf remove foxai-tezgah`.
 | `foxai-tezgah` | [Tezgâh](https://github.com/Can-5/tezgah): projects that exist only on this disk, and build leftovers |
 | `foxai-mechkeys` | [MechKeys](https://github.com/Can-5/mechkeys-desktop): mechanical keyboard sounds. On Wayland it hears only its own window until you allow more; the program explains the cost |
 | `foxai-buyur` | [Buyur](https://github.com/Can-5/buyur): uses the computer by voice. Needs Claude Code with an account, and sends the text of the window in front to Anthropic |
+| `foxai-soundnest` | [SoundNest](https://github.com/Can-5/SoundNest): mixes rain, waves, wind and a fireplace; English only |
+| `foxai-textforge` | [TextForge](https://github.com/Can-5/TextForge): JSON, regular expressions, comparing texts and more; English only |
 
-They are the released packages, file for file, under names that the package
-source accepts. `packaging/foxai-apps/apps.txt` holds their checksums.
+They are the released programs, unchanged, under package names that the source
+accepts. Only some menu entries have another file name, so that Plasma finds the
+icon of the window. `packaging/foxai-apps/apps.txt` holds their checksums.
 
 ## Kernel channels
 

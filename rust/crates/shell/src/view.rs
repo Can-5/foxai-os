@@ -64,7 +64,7 @@ impl Dock {
         let badge = |id: &str| badges.get(id).copied().unwrap_or_default();
         let mut items = vec![Item::Launcher];
         for pin in pins {
-            if let Some(a) = apps.iter().find(|a| a.id == *pin) {
+            if let Some(a) = apps.iter().find(|a| a.id.eq_ignore_ascii_case(pin)) {
                 items.push(Item::App {
                     id: a.id.clone(), name: a.name.clone(), icon: a.icon.clone(),
                     windows: vec![], pinned: true, active: false, calls: badge(&a.id).urgent, badge: badge(&a.id),

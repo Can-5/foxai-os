@@ -63,10 +63,10 @@ and are under its licence, GPL-2.0-or-later.
 -                # Calculate the required space for the image.
 -                size = self._get_required_space(response)
 +                # The image, and the system in it, which Btrfs compresses too.
-+                size = 3 * sum(foxai_image.sizes(
++                size = 3 * foxai_image.expected(
 +                    session, self._url,
 +                    proxies=get_proxies_from_option(self._proxy), verify=self._ssl_verify,
-+                ))
++                )
  
              except RequestException as e:
                  msg = "Error while handling a request: {}".format(e)
