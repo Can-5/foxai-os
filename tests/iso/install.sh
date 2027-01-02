@@ -20,7 +20,8 @@ install)
     [ "${FOXAI_KS:-}" != foxai-os.ks ] || "$HERE/packages.sh" || exit 1
     DISK=vda; [ -z "${FOXAI_BOXES:-}" ] || DISK=sda
     sed "s|@KEY@|$(cat "$HOME/.cache/foxai-os-vm/key.pub")|; s|vda|$DISK|" "$HERE/unattended.ks" > "$WORK/test.ks"
-    export FOXAI_IMAGE_URL="http://10.0.2.2:8372/$(basename "$IMAGE").part1of2"
+    # FOXAI_ONLINE=1: from the published release, as a user's computer does it.
+    [ -n "${FOXAI_ONLINE:-}" ] || export FOXAI_IMAGE_URL="http://10.0.2.2:8372/$(basename "$IMAGE").part1of2"
     "$HERE/../../iso/build.sh" "$IMAGE" "$WORK/test.ks" > "$WORK/build.log" 2>&1 || { tail "$WORK/build.log"; exit 1; }
     "$HERE/serve.py" 8372 "$(dirname "$IMAGE")" > "$WORK/serve.log" 2>&1 & SERVER=$!
     trap 'kill "$SERVER" 2> /dev/null' EXIT
